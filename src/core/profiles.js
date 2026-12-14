@@ -1,0 +1,97 @@
+const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
+const { shell } = require('electron');
+const { file, instDir } = require('./paths');
+const { readJSON, writeJSON } = require('./util');
+
+const newProfile = () => ({
+  id: crypto.randomUUID(), name: 'Fabric 1.21.11', mc: '1.21.11', loader: 'fabric',
+  ramGB: Math.min(8, Math.max(2, Math.floor(os.totalmem() / 2 ** 30 / 2))),
+  gc: 'g1', loaderVersion: '', color: '', menuTheme: true, jvmArgs: '', javaPath: '', width: 1280, height: 720, fullscreen: false,
+  perfMods: true, optimizedOptions: true, autoTune: true, autoRam: false, autoConflicts: true, autoBackup: true, server: '', servers: []
+});
+
+function loadProfiles() {
+  const p = readJSON(file('profiles.json'), null);
+  if (Array.isArray(p) && p.length) return p.map(x => ({ ...newProfile(), ...x }));
+  const d = [newProfile()];
+  try { if (fs.existsSync(file('profiles.json'))) fs.copyFileSync(file('profiles.json'), file('profiles.json').replace(/\.json$/, `.corrupt-${Date.now()}.json`)); } catch { /* keep going */ }
+  writeJSON(file('profiles.json'), d);
+  return d;
+}
+
+function saveProfiles(list) {
+  const clean = list.filter(p => /^[\w-]+$/.test(p.id));
+  writeJSON(file('profiles.json'), clean);
+  return clean;
+}
+
+function getProfile(id) {
+  const p = loadProfiles().find(x => x.id === id);
+  if (!p) throw new Error('Profile not found');
+  return p;
+}
+
+function openFolder(id) {
+  const d = instDir(id);
+  fs.mkdirSync(d, { recursive: true });
+  return shell.openPath(d);
+}
+
+function cloneProfile(id) {
+  const src = getProfile(id);
+  const p = { ...src, id: crypto.randomUUID(), name: src.name + ' copy' };
+  if (fs.existsSync(instDir(id))) fs.cpSync(instDir(id), instDir(p.id), { recursive: true });
+  return p;
+}
+
+// Keeps only JVM flags that cannot load code or run commands.
+function safeJvmArgs(s) {
+  const bad = /^-(javaagent|agentlib|agentpath|Xbootclasspath|Xrun|Djava\.system\.class\.loader|Djava\.library\.path|Djdk\.module\.|XX:OnError|XX:OnOutOfMemoryError|XX:Flight|XX:\+?UnlockDiagnostic|XX:Abort)/i;
+  const out = [];
+  for (const a of String(s || '').split(/\s+/).filter(Boolean)) {
+    if (!/^-[\w:.+=\/-]{1,120}$/.test(a)) break;   // anything shell-like ends the list
+    if (!bad.test(a)) out.push(a);
+  }
+  return out.join(' ').slice(0, 1000);
+}
+const IMG = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/;
+function importProfile(obj) {
+  obj = obj && typeof obj === 'object' ? obj : {};
+  const p = { ...newProfile(), ...obj, id: crypto.randomUUID() };
+  p.ramGB = Math.max(1, Math.min(64, +p.ramGB || 4));
+  p.javaPath = '';   // a shared profile must not be able to run code
+  p.jvmArgs = safeJvmArgs(obj.jvmArgs);
+  p.preLaunch = ''; p.postExit = '';
+  for (const k of ['icon', 'cover']) p[k] = typeof obj[k] === 'string' && obj[k].length < 3_000_000 && IMG.test(obj[k]) ? obj[k] : '';
+  p.accent = typeof obj.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.accent) ? obj.accent : '';
+  p.notes = String(obj.notes || '').slice(0, 4000);
+  p.name = String(p.name || 'Imported profile').slice(0, 60);
+  const d = newProfile();
+  if (!/^[\w.+-]{1,64}$/.test(String(p.mc)) || /^\.+$/.test(p.mc)) p.mc = d.mc;
+  if (!['vanilla', 'fabric', 'quilt', 'forge'].includes(p.loader)) p.loader = d.loader;
+  if (p.loaderVersion && !/^[\w.+-]{1,64}$/.test(String(p.loaderVersion))) p.loaderVersion = '';
+  p.server = /^[\w.\-:[\]]{0,255}$/.test(String(p.server || '')) ? String(p.server || '') : '';
+  p.servers = (Array.isArray(obj.servers) ? obj.servers : []).filter(s => s && /^[\w.\-:[\]]{1,255}$/.test(String(s.address))).slice(0, 30).map(s => ({ ...s, name: String(s.name || s.address).slice(0, 64), address: String(s.address) }));
+  return p;
+}
+
+// A copy of the profile that is safe to share: no paths, commands, notes, id or per-server account names.
+function sanitizeForExport(p) {
+  const { id, javaPath, preLaunch, postExit, notes, ...rest } = p;
+  rest.servers = (rest.servers || []).map(({ as, ...s }) => s);
+  return rest;
+}
+module.exports = { sanitizeForExport, safeJvmArgs, newProfile, loadProfiles, saveProfiles, getProfile, openFolder, cloneProfile, importProfile };
+
+// Removes a profile (and optionally its game files). Always leaves at least one profile.
+function deleteProfile(id, withFiles) {
+  if (!/^[\w-]+$/.test(id)) throw new Error('bad profile id');
+  let list = loadProfiles().filter(p => p.id !== id);
+  if (withFiles) fs.rmSync(instDir(id), { recursive: true, force: true });
+  if (!list.length) list = [newProfile()];
+  writeJSON(file('profiles.json'), list);
+  return list;
+}
+module.exports.deleteProfile = deleteProfile;

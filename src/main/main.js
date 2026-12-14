@@ -1,0 +1,46 @@
+const { app, BrowserWindow } = require('electron');
+const path = require('path');
+const registerIpc = require('./ipc');
+const tray = require('./tray');
+
+let win;
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => { if (win) { if (!win.isVisible()) win.show(); if (win.isMinimized()) win.restore(); win.focus(); } });
+  registerIpc(() => win);
+}
+
+app.whenReady().then(() => {
+  if (!app.hasSingleInstanceLock()) return;
+  win = new BrowserWindow({
+    frame: false, width: 1160, height: 740, minWidth: 980, minHeight: 620, backgroundColor: '#08050a', title: 'NexoMC',
+    icon: path.join(__dirname, '../renderer/assets/icon.png'),
+    webPreferences: { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true }
+  });
+  win.setMenuBarVisibility(false);
+  // The UI is local only: never open popups or navigate away from it.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.on('close', e => {
+    let hide = false;
+    try { hide = require('../core').getSettings().closeToTray && !app.isQuitting; } catch { /* settings unreadable: just close */ }
+    if (hide && trayOk) { e.preventDefault(); win.hide(); }
+  });
+  try {
+    trayOk = true; tray.init({
+      getWin: () => win,
+      isRunning: () => !!require('../core').isRunning(),
+      quickLaunch: id => {
+        const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
+        require('../core').launch(id, send).catch(err => send('log', 'Launch failed: ' + err.message));
+      }
+    });
+  } catch (e) { trayOk = false; console.error('tray unavailable:', e.message); }
+  try { require('../core').setPresence('menu'); } catch { /* discord is optional */ }
+  win.loadFile(path.join(__dirname, '../renderer/index.html'));
+});
+
+let trayOk = false;
+app.on('before-quit', () => { app.isQuitting = true; });
+app.on('window-all-closed', () => app.quit());

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "nexomod",
+  "version": "${version}",
+  "name": "NexoMod Menu",
+  "description": "NexoMC custom main menu: artwork title screen and button/slider skin.",
+  "authors": ["Nexus (Nexoria)"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.nexomod.NexoMenuClient"] },
+  "depends": { "fabricloader": ">=0.18.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}

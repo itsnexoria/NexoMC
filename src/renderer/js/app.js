@@ -1,0 +1,100 @@
+import { $, h, icon, toast, errMsg } from './ui.js';
+import { S, hooks, applyAccent } from './state.js';
+import * as sidebar from './views/sidebar.js';
+import * as play from './views/play.js';
+import * as content from './views/content.js';
+import * as packs from './views/packs.js';
+import * as news from './views/news.js';
+import { startFx, setFxColor } from './fx.js';
+import { openPalette } from './palette.js';
+import * as library from './views/library.js';
+import * as importer from './views/import.js';
+import * as settings from './views/settings.js';
+import * as launcher from './views/launcher.js';
+import * as consoleView from './views/console.js';
+import { initLang, translateStatic } from './i18n.js';
+import { openSkin } from './skin.js';
+import { maybeStartWizard } from './wizard.js';
+
+const TABS = [
+  ['play', 'Play', 'home'], ['content', 'Content', 'puzzle'], ['packs', 'Modpacks', 'box'], ['library', 'Library', 'image'], ['import', 'Import', 'download'], ['settings', 'Settings', 'sliders'],
+  ['launcher', 'Launcher', 'rocket'], ['console', 'Console', 'terminal']
+];
+
+hooks.side = sidebar.render;
+hooks.fxColor = setFxColor;
+hooks.play = play.render;
+hooks.settings = settings.render;
+hooks.all = () => {
+  if (S.settings.lastProfile !== S.cur) nexo.saveSettings({ ...S.settings, lastProfile: S.cur }).then(v => { S.settings = v; });
+  sidebar.render(); play.render(); settings.render(); launcher.render(); content.renderInstalled();
+};
+
+function mountTabs() {
+  const nav = $('#tabs');
+  for (const [id, label, ic] of TABS)
+    nav.append(h('button', { 'data-t': id, class: id === 'play' ? 'on' : '', onclick: () => show(id) }, icon(ic), h('span', { class: 'tl', title: label }, label)));
+}
+
+function show(id) {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-' + id));
+  if (id === 'content') content.onShow();
+  if (id === 'packs') packs.onShow();
+  if (id === 'library') library.onShow();
+  if (id === 'import') importer.onShow();
+}
+
+(async () => {
+ try {
+  [S.profiles, S.acct, S.sys, S.settings, S.stats] = await Promise.all([
+    nexo.getProfiles(), nexo.accounts(), nexo.sysInfo(), nexo.getSettings(), nexo.getStats()
+  ]);
+  S.cur = (S.profiles.find(p => p.id === S.settings.lastProfile) || S.profiles[0]).id;
+  applyAccent();
+  await initLang(S.settings.lang || 'en');
+  translateStatic();
+
+  mountTabs();
+  sidebar.mount();
+  play.mount($('#t-play'));
+  content.mount($('#t-content'));
+  news.mount($('#t-play'));
+  packs.mount($('#t-packs'));
+  library.mount($('#t-library'));
+  consoleView.mount($('#t-console'));
+  play.bindEvents();
+  hooks.all();
+
+  startFx($('#fx'), () => S.settings.effects !== false);
+  $('#wmin').append(icon('minus')); $('#wmax').append(icon('maximize-2')); $('#wclose').append(icon('x'));
+  $('#wmin').onclick = () => nexo.minimize();
+  $('#wmax').onclick = () => nexo.maximize();
+  $('#wclose').onclick = () => nexo.close();
+
+  nexo.versions().then(v => { S.versions = v; settings.render(); });
+  maybeStartWizard();
+ } catch (e) {
+  toast('Startup error: ' + errMsg(e), 'err');
+ } finally {
+  const sp = $('#splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 700); }
+ }
+})();
+
+const actions = () => [
+  ...TABS.map(([id, l]) => ({ label: 'Go to ' + l, hint: 'tab', run: () => show(id) })),
+  { label: S.running ? 'Stop game' : 'Play', hint: 'Ctrl+Enter', run: () => play.play() },
+  ...S.profiles.map(p => ({ label: 'Switch to ' + p.name, hint: `${p.loader} ${p.mc}`, run: () => { S.cur = p.id; hooks.all(); } })),
+  { label: 'Open game folder', hint: 'folder', run: () => nexo.openFolder(S.cur) },
+  { label: 'Open skin and cape picker', hint: 'account', run: openSkin },
+  { label: 'Switch light / dark mode', hint: 'theme', run: async () => { S.settings = await nexo.saveSettings({ ...S.settings, mode: document.documentElement.dataset.mode === 'light' ? 'dark' : 'light' }); applyAccent(); launcher.render(); } },
+  { label: 'Open screenshots', hint: 'library', run: () => show('library') },
+  { label: 'Toggle animated background', hint: 'effects', run: async () => { S.settings = await nexo.saveSettings({ ...S.settings, effects: S.settings.effects === false }); launcher.render(); } }
+];
+
+addEventListener('keydown', e => {
+  if (!e.ctrlKey) return;
+  if (e.key === 'k') { e.preventDefault(); openPalette(actions()); }
+  else if (e.key === 'Enter') { e.preventDefault(); play.play(); }
+  else if (/^[1-8]$/.test(e.key)) show(TABS[+e.key - 1][0]);
+});
