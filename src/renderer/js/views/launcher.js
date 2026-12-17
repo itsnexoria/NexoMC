@@ -26,6 +26,7 @@ export function render() {
       toggle('Minimize launcher while the game runs', S.settings.minimizeOnLaunch, v => set('minimizeOnLaunch', v)),
       toggle('Offline mode (use cached data only)', S.settings.offlineMode, v => set('offlineMode', v), 'Mod lists, versions and news come from the last time they were loaded. Downloads still need internet'),
       toggle('Keep running in the system tray when closed', S.settings.closeToTray, v => set('closeToTray', v), 'Right-click the tray icon to quick-launch any profile'),
+      toggle('Check for launcher updates automatically', S.settings.autoUpdate !== false, v => set('autoUpdate', v), 'Installed builds only. Updates install when you quit.'),
       toggle('Show snapshots in the version list', S.settings.snapshots, async v => {
         await set('snapshots', v); S.versions = await nexo.versions(); hooks.settings();
       })),

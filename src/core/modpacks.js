@@ -11,9 +11,9 @@ const MODRINTH = 'https://api.modrinth.com/v2';
 // Hosts the .mrpack spec allows for file downloads.
 const HOSTS = ['cdn.modrinth.com', 'github.com', 'raw.githubusercontent.com', 'gitlab.com'];
 
-async function searchPacks(query) {
+async function searchPacks(query, offset = 0) {
   const facets = JSON.stringify([['project_type:modpack']]);
-  const r = await getJSON(`${MODRINTH}/search?query=${enc(query || '')}&facets=${enc(facets)}&limit=20&index=${query ? 'relevance' : 'downloads'}`);
+  const r = await getJSON(`${MODRINTH}/search?query=${enc(query || '')}&facets=${enc(facets)}&limit=20&offset=${Math.max(0, Math.min(1000, +offset || 0))}&index=${query ? 'relevance' : 'downloads'}`);
   return r.hits.map(h => ({
     id: h.project_id, title: h.title, description: h.description, icon: h.icon_url, downloads: h.downloads, author: h.author,
     loaders: (h.categories || []).filter(c => ['fabric', 'quilt', 'forge', 'neoforge'].includes(c))

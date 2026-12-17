@@ -21,8 +21,24 @@ function loadProfiles() {
   return d;
 }
 
+const LOADERS = ['vanilla', 'fabric', 'quilt', 'forge'];
+const VER = /^[\w.+-]{1,64}$/;
+function validProfile(p) {
+  if (!p || typeof p !== 'object' || !/^[\w-]+$/.test(String(p.id))) return null;
+  const d = newProfile();
+  const q = { ...p, id: String(p.id) };
+  q.name = String(q.name || d.name).slice(0, 60);
+  if (!VER.test(String(q.mc)) || /^\.+$/.test(q.mc)) q.mc = d.mc;
+  if (!LOADERS.includes(q.loader)) q.loader = d.loader;
+  if (q.loaderVersion && !VER.test(String(q.loaderVersion))) q.loaderVersion = '';
+  q.ramGB = Math.max(1, Math.min(64, +q.ramGB || 4));
+  if (typeof q.jvmArgs !== 'string') q.jvmArgs = '';
+  if (typeof q.javaPath !== 'string') q.javaPath = '';
+  return q;
+}
 function saveProfiles(list) {
-  const clean = list.filter(p => /^[\w-]+$/.test(p.id));
+  const clean = (Array.isArray(list) ? list : []).map(validProfile).filter(Boolean);
+  if (!clean.length) throw new Error('Refusing to save an empty or invalid profile list');
   writeJSON(file('profiles.json'), clean);
   return clean;
 }

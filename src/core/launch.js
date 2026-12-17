@@ -8,7 +8,7 @@ const { getAuth, offlineAs } = require('./accounts');
 const { javaMajorFor, ensureJava } = require('./java');
 const { installLoader } = require('./loaders');
 const { PERF_MODS, PERF_FORGE, installContent } = require('./content');
-const { getJSON } = require('./util');
+const { getJSON, readJSON, writeJSON } = require('./util');
 const { getSettings, addStat } = require('./settings');
 const { applyTheme } = require('./theme');
 const { tune } = require('./tune');
@@ -55,6 +55,8 @@ async function ensureVersionJson(p, loader, log) {
 
 let child = null;
 let stopping = false;
+let cancelled = false;
+const checkCancel = () => { if (cancelled) throw new Error('Launch cancelled'); };
 
 async function doLaunch(profileId, send) {
   const t00 = Date.now();
@@ -70,22 +72,33 @@ async function doLaunch(profileId, send) {
   const srv = p.server && (p.servers || []).find(x => x.address === p.server);
   if (srv && srv.as) { joinAs = offlineAs(srv.as); authorization = joinAs.auth; log(`joining ${srv.name || srv.address} as ${srv.as}`); }
   else authorization = await getAuth();
+  checkCancel();
   const major = await javaMajorFor(p.mc);
   const javaPath = p.javaPath && fs.existsSync(p.javaPath) ? p.javaPath : await ensureJava(major, prog);
+  checkCancel();
 
   prog(`Installing ${p.loader}`, -1);
   const loader = await installLoader(p, log);
   await ensureVersionJson(p, loader, log);
+  checkCancel();
 
-  if (p.perfMods && (p.loader === 'fabric' || p.loader === 'forge')) {
+  checkCancel();
+  // Performance mods are installed once per Minecraft version + loader: later launches are not slowed by network
+  // checks, and a mod the player removed stays removed.
+  const perfF = path.join(dir, 'nexo-perf.json');
+  const perfSig = `${p.mc}|${p.loader}`;
+  if (p.perfMods && (p.loader === 'fabric' || p.loader === 'forge') && readJSON(perfF, {}).sig !== perfSig) {
     const seen = new Set();
     const list = p.loader === 'forge' ? PERF_FORGE : PERF_MODS;
     for (let i = 0; i < list.length; i++) {
+      checkCancel();
       prog(`Mods: ${list[i]}`, i / list.length);
       try { await installContent(list[i], 'mod', p, log, seen); }
       catch (e) { log(`mod ${list[i]}: ${e.message}`); }
     }
+    writeJSON(perfF, { sig: perfSig });
   }
+  checkCancel();
 
   if (p.autoConflicts !== false && p.loader !== 'vanilla') {
     const dis = resolveConflicts(p.id);
@@ -124,6 +137,7 @@ async function doLaunch(profileId, send) {
     }
   }
 
+  checkCancel();
   const client = new Client();
   const t0 = Date.now();
   let startMs = null;
@@ -159,15 +173,15 @@ async function doLaunch(profileId, send) {
 let launching = false;
 async function launch(profileId, send) {
   if (child || launching) throw new Error('Game already running');
-  launching = true;
+  launching = true; cancelled = false;
   try { return await doLaunch(profileId, send); }
-  catch (e) { setPresence('menu'); throw e; }
+  catch (e) { setPresence('menu'); send('state', { running: false }); if (/Launch cancelled/.test(e.message)) { send('progress', { label: 'Cancelled', pct: 0 }); return; } throw e; }
   finally { launching = false; }
 }
 
 const isRunning = () => !!child || launching;
 
-function stop() { if (child) { stopping = true; child.kill(); } }
+function stop() { if (child) { stopping = true; child.kill(); } else if (launching) cancelled = true; }
 
 function openCrash(pid) {
   const d = path.join(instDir(pid), 'crash-reports');

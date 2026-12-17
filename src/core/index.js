@@ -32,5 +32,8 @@ module.exports = {
   ...require('./rpacks'),
   ...require('./modmeta'),
   ...require('./logs'),
+  ...require('./worldmap'),
+  ...require('./share'),
+  ...require('./skinlib'),
   ...require('./java')
 };

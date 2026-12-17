@@ -6,7 +6,6 @@ const { once } = require('events');
 const { DATA, instDir } = require('./paths');
 const { getJSON, download } = require('./util');
 const { getProfile } = require('./profiles');
-const { getSettings } = require('./settings');
 const { ensureJava, javaMajorFor } = require('./java');
 
 const srvDir = pid => { instDir(pid); return path.join(DATA, 'servers', pid); };
@@ -111,7 +110,7 @@ async function startServer(pid, send, { acceptEula = false } = {}) {
   const push = s => { for (const line of String(s).split(/\r?\n/)) if (line) { rec.lines.push(line); if (rec.lines.length > 600) rec.lines.shift(); send('server:log', { id: pid, line }); if (rec.state === 'starting' && /Done \(.*\)! For help/.test(line)) { rec.state = 'running'; emit(); } } };
   try {
     emit();
-    const java = p.javaPath && fs.existsSync(p.javaPath) ? p.javaPath : await ensureJava(await javaMajorFor(st.serverMc || p.mc), (m) => push(`[nexo] ${m}`), { useSystem: getSettings().useSystemJava !== false });
+    const java = p.javaPath && fs.existsSync(p.javaPath) ? p.javaPath : await ensureJava(await javaMajorFor(st.serverMc || p.mc), (m) => push(`[nexo] ${m}`));
     const mem = Math.max(1, Math.min(32, p.ramGB || 2));
     rec.child = spawn(java, [`-Xmx${mem}G`, `-Xms${Math.min(mem, 1)}G`, '-jar', 'server.jar', 'nogui'], { cwd: d });
   } catch (e) { procs.delete(pid); send('server:state', { id: pid, state: 'stopped' }); throw e; }
@@ -152,6 +151,13 @@ function serverCommand(pid, cmd) {
   r.child.stdin.write(c + '\n'); return true;
 }
 const serverLog = pid => procs.get(pid)?.lines.slice() || [];
-const stopAllServers = () => { for (const id of procs.keys()) stopServer(id); };
+const runningServers = () => procs.size;
+function stopAllServers() {
+  for (const id of [...procs.keys()]) stopServer(id);
+  return new Promise(res => {
+    const t = setInterval(() => { if (!procs.size) { clearInterval(t); res(); } }, 300);
+    setTimeout(() => { clearInterval(t); res(); }, 25000).unref();
+  });
+}
 
-module.exports = { backupServerWorld: backupWorld, serverStatus, installServer, importServerWorld: importWorld, setServerProps: setProps, startServer, stopServer, serverCommand, serverLog, stopAllServers };
+module.exports = { backupServerWorld: backupWorld, serverStatus, installServer, importServerWorld: importWorld, setServerProps: setProps, startServer, stopServer, serverCommand, serverLog, stopAllServers, runningServers };

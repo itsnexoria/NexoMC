@@ -78,11 +78,15 @@ async function updateAll(pid, log) {
   return true;
 }
 
-function listContent(pid, type) {
+const yieldLoop = () => new Promise(r => setImmediate(r));
+// Async so reading hundreds of jar icons never freezes the window: the event loop gets a turn every 15 files.
+async function listContent(pid, type) {
   const d = contentDir(pid, type);
   if (!fs.existsSync(d)) return [];
   const out = [];
+  let n = 0;
   for (const f of fs.readdirSync(d)) {
+    if (++n % 15 === 0) await yieldLoop();
     const full = path.join(d, f);
     let st; try { st = fs.statSync(full); } catch { continue; }
     const dir = st.isDirectory();
@@ -112,12 +116,12 @@ function toggleMod(pid, file) {
   return listContent(pid, 'mod');
 }
 
-async function searchContent(query, type, pid) {
+async function searchContent(query, type, pid, offset = 0) {
   const p = getProfile(pid);
   const facets = [[`project_type:${type}`], [`versions:${p.mc}`]];
   if (type === 'mod') facets.push(modLoaders(p).map(l => `categories:${l}`));
   const idx = query ? 'relevance' : 'downloads';
-  const r = await getJSON(`${MODRINTH}/search?query=${enc(query || '')}&facets=${enc(JSON.stringify(facets))}&limit=20&index=${idx}`);
+  const r = await getJSON(`${MODRINTH}/search?query=${enc(query || '')}&facets=${enc(JSON.stringify(facets))}&limit=20&offset=${Math.max(0, Math.min(1000, +offset || 0))}&index=${idx}`);
   const man = readJSON(manifestF(pid), {});
   const have = id => { const e = man[id]; if (!e || e.type !== type) return false; const d = contentDir(pid, type); return [e.file, e.file + '.disabled'].some(n => fs.existsSync(path.join(d, n))); };
   return r.hits.map(h => ({ installed: have(h.project_id), id: h.project_id, title: h.title, description: h.description, icon: h.icon_url, downloads: h.downloads, author: h.author }));

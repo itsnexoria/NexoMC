@@ -2,7 +2,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const AdmZip = require('adm-zip');
 const { RUNTIME, instDir, DATA } = require('./paths');
 const { getProfile } = require('./profiles');
 const { javaMajorFor, findJava } = require('./java');

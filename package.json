@@ -1,6 +1,6 @@
 {
   "name": "nexomc",
-  "version": "17.17.1",
+  "version": "17.17.2",
   "description": "NexoMC - a fast Minecraft launcher",
   "main": "src/main/main.js",
   "author": {
@@ -10,18 +10,22 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check.js",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win nsis portable",
     "dist:linux": "electron-builder --linux deb AppImage",
     "dist:deb": "electron-builder --linux deb",
-    "dist:all": "electron-builder --win nsis portable --linux deb AppImage"
+    "dist:all": "electron-builder --win nsis portable --linux deb AppImage",
+    "lint": "eslint ."
   },
   "build": {
     "appId": "com.nexomc.launcher",
     "productName": "NexoMC",
     "files": [
       "src/**/*",
-      "package.json"
+      "package.json",
+      "build/icon.png"
     ],
     "win": {
       "target": [
@@ -41,7 +45,8 @@
       "synopsis": "Minecraft launcher"
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "category": "public.app-category.games"
     },
     "directories": {
       "buildResources": "build"
@@ -59,16 +64,33 @@
         "libxss1",
         "libasound2"
       ]
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "nexomc",
+        "repo": "launcher"
+      }
+    ]
   },
   "dependencies": {
     "adm-zip": "^0.5.16",
+    "electron-updater": "^6.8.11",
     "minecraft-launcher-core": "^3.18.2",
     "msmc": "^5.0.5"
   },
   "devDependencies": {
     "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0"
   },
-  "homepage": "https://github.com/nexomc/launcher"
+  "homepage": "https://github.com/nexomc/launcher",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nexomc/launcher.git"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

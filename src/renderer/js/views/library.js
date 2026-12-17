@@ -1,5 +1,6 @@
 import { $, h, icon, toast, errMsg, size, confirmBox } from '../ui.js';
 import { cur } from '../state.js';
+import { manageWorld, shareDialog, skinLibrary } from './worldtools.js';
 
 const FOLDERS = [['saves', 'Worlds'], ['screenshots', 'Screenshots'], ['backups', 'Backups'], ['mods', 'Mods'], ['resourcepacks', 'Resource packs'], ['shaderpacks', 'Shaders']];
 let shots = [];
@@ -8,6 +9,9 @@ export function mount(root) {
   root.append(
     h('div', { class: 'row wrap' }, FOLDERS.map(([k, l]) =>
       h('button', { class: 'btn ghost sm', onclick: () => nexo.openSub(cur().id, k) }, icon('folder'), l))),
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'btn ghost sm', onclick: shareDialog }, icon('share-2'), 'Share profile'),
+      h('button', { class: 'btn ghost sm', onclick: skinLibrary }, icon('shirt'), 'Skin and cape library')),
     h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', {}, icon('globe'), 'Worlds'), h('button', { class: 'btn ghost sm', onclick: renderWorlds }, icon('refresh'), 'Refresh')),
       h('div', { class: 'list', id: 'worlds' })),
@@ -34,7 +38,8 @@ async function renderWorlds() {
       btn.disabled = false; btn.textContent = 'Backup';
     } }, 'Backup');
     box.append(h('div', { class: 'item' }, h('div', { class: 'ph' }, icon('globe', 18)),
-      h('div', { class: 't' }, h('b', {}, w.name), h('small', {}, `${size(w.size)} - played ${new Date(w.mtime).toLocaleDateString()}`)), btn));
+      h('div', { class: 't' }, h('b', {}, w.name), h('small', {}, `${size(w.size)} - played ${new Date(w.mtime).toLocaleDateString()}`)),
+      h('button', { class: 'btn ghost sm', onclick: () => manageWorld(w, renderWorlds) }, 'Manage'), btn));
   }
 }
 

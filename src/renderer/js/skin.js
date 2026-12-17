@@ -1,4 +1,4 @@
-import { $, h, icon, toast, errMsg, showModal } from './ui.js';
+import { h, icon, toast, errMsg, showModal } from './ui.js';
 import { S } from './state.js';
 import { buildPlayer, spin } from './skin3d.js';
 

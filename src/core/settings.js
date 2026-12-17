@@ -2,10 +2,26 @@ const os = require('os');
 const { file, ROOT } = require('./paths');
 const { readJSON, writeJSON, getJSON } = require('./util');
 
-const DEFAULTS = { accent: '#ff2d3d', accent2: '#ff7a45', effects: true, minimizeOnLaunch: false, snapshots: false, lastProfile: '', mode: 'dark', lang: 'en', discordRpc: false, discordId: '', closeToTray: false, offlineMode: false, onboarded: false };
+const DEFAULTS = { autoUpdate: true, useSystemJava: true, accent: '#ff2d3d', accent2: '#ff7a45', effects: true, minimizeOnLaunch: false, snapshots: false, lastProfile: '', mode: 'dark', lang: 'en', discordRpc: false, discordId: '', closeToTray: false, offlineMode: false, onboarded: false };
 
 const getSettings = () => ({ ...DEFAULTS, ...readJSON(file('settings.json'), {}) });
-const saveSettings = s => { writeJSON(file('settings.json'), { ...DEFAULTS, ...s }); return getSettings(); };
+// Only plain, well-named keys with the same type as their default are stored; everything else is dropped.
+function cleanSettings(s) {
+  const out = {};
+  for (const [k, v] of Object.entries(s && typeof s === 'object' ? s : {})) {
+    if (!/^[a-z][A-Za-z0-9]{0,30}$/.test(k)) continue;
+    const d = DEFAULTS[k];
+    if (d !== undefined && typeof v !== typeof d) continue;
+    if (typeof v === 'string' ? v.length > 200 : typeof v !== 'boolean' && !(typeof v === 'number' && Number.isFinite(v))) continue;
+    out[k] = v;
+  }
+  if (out.accent && !/^#[0-9a-fA-F]{6}$/.test(out.accent)) delete out.accent;
+  if (out.accent2 && !/^#[0-9a-fA-F]{6}$/.test(out.accent2)) delete out.accent2;
+  if (out.mode && !['dark', 'light', 'auto'].includes(out.mode)) delete out.mode;
+  if (out.discordId && !/^\d{15,22}$/.test(out.discordId)) out.discordId = '';
+  return out;
+}
+const saveSettings = s => { writeJSON(file('settings.json'), { ...DEFAULTS, ...cleanSettings(s) }); return getSettings(); };
 
 const getStats = () => readJSON(file('stats.json'), {});
 const entry = (all, id) => { const e = (all[id] = all[id] || { ms: 0, launches: 0, history: [] }); if (!Array.isArray(e.history)) e.history = []; return e; };
@@ -43,4 +59,4 @@ async function mcVersions() {
   return g.filter(v => snaps || v.stable).map(v => v.version);
 }
 
-module.exports = { getSettings, saveSettings, getStats, addStat, logFps, sysInfo, mcVersions };
+module.exports = { cleanSettings, getSettings, saveSettings, getStats, addStat, logFps, sysInfo, mcVersions };

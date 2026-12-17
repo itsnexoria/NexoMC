@@ -10,7 +10,8 @@ const persist = () => writeJSON(file('accounts.json'), acc);
 
 const listAccounts = () => ({
   list: acc.list.map(({ id, name, offline }) => ({ id, name, offline })),
-  active: acc.active
+  active: acc.active,
+  secureStorage: safeStorage.isEncryptionAvailable()
 });
 
 function saveToken(id, token) {

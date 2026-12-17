@@ -3,7 +3,6 @@ const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
-const AdmZip = require('adm-zip');
 const { instDir } = require('./paths');
 const { getProfile } = require('./profiles');
 const { place, auditMods } = require('./dedupe');

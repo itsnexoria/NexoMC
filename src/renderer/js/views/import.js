@@ -1,5 +1,5 @@
 import { $, h, icon, toast, errMsg, toggle, showReport } from '../ui.js';
-import { S, hooks, cur, persist, cancelPersist } from '../state.js';
+import { S, hooks, cur, cancelPersist } from '../state.js';
 
 const ITEMS = [
   ['options', 'Game settings (options.txt)'], ['servers', 'Server list (servers.dat)'],

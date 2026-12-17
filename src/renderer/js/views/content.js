@@ -1,5 +1,6 @@
 import { $, h, icon, toast, errMsg, fmt, showReport, showModal } from '../ui.js';
 import { S, cur } from '../state.js';
+import { packOrder } from './worldtools.js';
 
 let upd = {};   // file -> update info for the current profile (mods)
 let updFor = '';
@@ -13,13 +14,14 @@ export function mount(root) {
         h('button', { 'data-k': k, class: k === S.ctype ? 'on' : '', onclick: () => setType(k) }, l))),
       h('div', { class: 'searchbox' }, icon('search'),
         h('input', { class: 'input', id: 'msq', placeholder: 'Search Modrinth...', onkeydown: e => e.key === 'Enter' && search() })),
-      h('button', { class: 'btn', onclick: search }, 'Search')),
+      h('button', { class: 'btn', onclick: () => search() }, 'Search')),
     h('div', { class: 'drop', onclick: pickFiles }, icon('upload'),
       h('div', {}, h('b', {}, 'Add your own files'), h('small', {}, 'Drop .jar mods, .zip packs or pack folders anywhere on this tab, or click to browse'))),
     h('div', { id: 'cpanel' }),
     h('div', { class: 'list', id: 'mres' }),
     h('div', { class: 'card-head' }, h('h3', {}, icon('layers'), 'Installed'),
       h('div', { class: 'row' },
+        h('button', { class: 'btn ghost sm', id: 'order', hidden: true, onclick: () => packOrder(renderInstalled) }, 'Pack order'),
         h('button', { class: 'btn ghost sm', id: 'iris', hidden: true, onclick: installIris }, 'Install Iris (shader support)'),
         h('button', { class: 'btn ghost sm', id: 'chk', onclick: checkUpdates }, icon('circle-arrow-up'), 'Check updates'),
         h('button', { class: 'btn ghost sm', onclick: updateAll }, icon('refresh'), 'Update all'),
@@ -45,10 +47,12 @@ export async function renderInstalled() {
   const p = cur(); const box = $('#minst'); if (!p) return;
   const type = S.ctype;
   $('#iris').hidden = type !== 'shader';
+  $('#order').hidden = type !== 'resourcepack';
   $('#chk').hidden = type !== 'mod';
   if (updFor !== p.id) { upd = {}; updFor = p.id; }
   renderUpdBar();
-  const items = await nexo.listContent(p.id, type);
+  const [items, meta] = await Promise.all([nexo.listContent(p.id, type), type === 'mod' ? nexo.getModMeta(p.id) : {}]);
+  const pinned = m => !!meta[m.file.replace(/\.disabled$/, '')]?.pin;
   box.replaceChildren();
   if (!items.length) box.append(h('div', { class: 'empty' }, 'Nothing installed yet'));
   for (const m of items)
@@ -56,19 +60,23 @@ export async function renderInstalled() {
       h('div', { class: 't' }, h('b', {}, m.file.replace(/\.disabled$/, '')), h('small', {}, `${m.dir ? 'folder' : (m.size / 1024).toFixed(0) + ' KB'}${m.enabled ? '' : ' - disabled'}${upd[m.file] ? (upd[m.file].outdated ? ' - outdated' : ' - up to date') : ''}`)),
       upd[m.file]?.outdated && upd[m.file].changelog ? h('button', { class: 'btn ghost sm', title: 'What changed', onclick: () => showModal(`${upd[m.file].title}: ${upd[m.file].current} -> ${upd[m.file].latest}`, [h('pre', { class: 'rep', style: 'white-space:pre-wrap' }, upd[m.file].changelog)]) }, icon('file-text')) : null,
       upd[m.file]?.outdated ? h('button', { class: 'btn sm', title: `${upd[m.file].current} -> ${upd[m.file].latest}`, onclick: e => updateOne(m.file, e.currentTarget) }, icon('circle-arrow-up'), `Update ${upd[m.file].latest}`) : null,
+      type === 'mod' ? h('button', { class: 'icon-btn' + (pinned(m) ? ' on' : ''), title: pinned(m) ? 'Pinned: skipped by Update all (click to unpin)' : 'Pin: keep this version', onclick: async () => { await nexo.setModMeta(p.id, m.file, { pin: !pinned(m) }); renderInstalled(); } }, icon('star')) : null,
       type === 'mod' ? h('button', { class: 'btn ghost sm', onclick: async () => { await nexo.toggleMod(p.id, m.file); renderInstalled(); } }, m.enabled ? 'Disable' : 'Enable') : null,
       h('button', { class: 'icon-btn', title: 'Remove', onclick: async () => { await nexo.removeContent(p.id, type, m.file); renderInstalled(); search(); } }, icon('trash'))));
 }
 
 function markDone(btn) { btn.textContent = 'Installed'; btn.disabled = true; btn.classList.add('ghost'); }
 
-async function search() {
+let moreAt = 0;
+async function search(more = false) {
   const p = cur(); const box = $('#mres');
-  box.replaceChildren(...[1, 2, 3].map(() => h('div', { class: 'skel' })));
+  if (more !== true) { moreAt = 0; box.replaceChildren(...[1, 2, 3].map(() => h('div', { class: 'skel' }))); }
+  else box.querySelector('.more')?.remove();
   try {
-    const hits = await nexo.searchContent($('#msq').value.trim(), S.ctype, p.id);
-    box.replaceChildren();
-    if (!hits.length) box.append(h('div', { class: 'empty' }, `Nothing found for ${p.mc}`));
+    const hits = await nexo.searchContent($('#msq').value.trim(), S.ctype, p.id, moreAt);
+    if (more !== true) box.replaceChildren();
+    moreAt += hits.length;
+    if (!hits.length && !moreAt) box.append(h('div', { class: 'empty' }, `Nothing found for ${p.mc}`));
     for (const m of hits) {
       const btn = h('button', { class: 'btn sm', onclick: async () => {
         btn.disabled = true; btn.textContent = 'Installing...';
@@ -79,6 +87,7 @@ async function search() {
       box.append(h('div', { class: 'item' }, m.icon ? h('img', { src: m.icon, alt: '' }) : h('div', { class: 'ph' }),
         h('div', { class: 't' }, h('b', {}, m.title), h('small', {}, `${m.author} - ${fmt(m.downloads)} downloads`), h('small', {}, m.description)), btn));
     }
+    if (hits.length >= 20) box.append(h('button', { class: 'btn ghost more', onclick: () => search(true) }, 'Load more'));
   } catch (e) { box.replaceChildren(h('div', { class: 'empty' }, errMsg(e))); }
 }
 

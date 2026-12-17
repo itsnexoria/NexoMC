@@ -64,8 +64,8 @@ export function render() {
   $('#server').value = p.server || '';
 
   const b = $('#play');
-  b.replaceChildren(icon(S.running ? 'stop' : 'play'), tr(S.running ? 'STOP' : 'PLAY'));
-  b.classList.toggle('danger', S.running);
+  b.replaceChildren(icon(S.running || S.launching ? 'stop' : 'play'), tr(S.running ? 'STOP' : S.launching ? 'CANCEL' : 'PLAY'));
+  b.classList.toggle('danger', S.running || !!S.launching);
   renderServers();
   renderHistory();
   renderFriends();
@@ -161,11 +161,13 @@ function addServer() {
 
 export async function play() {
   if (S.running) return nexo.stop();
+  if (S.launching) { setBar('Cancelling...', -1); return nexo.stop(); }
   if (!S.acct.active) return toast('Add an account first', 'err');
-  $('#play').disabled = true; $('#crash').hidden = true;
+  S.launching = true; $('#crash').hidden = true; render();
   try { await nexo.launch(cur().id); }
   catch (e) { toast(errMsg(e), 'err'); setBar('Error: ' + errMsg(e), 0); }
-  $('#play').disabled = false;
+  S.launching = false;
+  render();
 }
 
 export function setBar(label, pct) {

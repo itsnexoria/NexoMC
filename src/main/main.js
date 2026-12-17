@@ -39,8 +39,19 @@ app.whenReady().then(() => {
   } catch (e) { trayOk = false; console.error('tray unavailable:', e.message); }
   try { require('../core').setPresence('menu'); } catch { /* discord is optional */ }
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  try { require('./updater').init(() => win); } catch (e) { console.error('updater unavailable:', e.message); }
 });
 
 let trayOk = false;
-app.on('before-quit', () => { app.isQuitting = true; });
+let quitting = false;
+app.on('before-quit', e => {
+  app.isQuitting = true;
+  try {
+    const core = require('../core');
+    if (!quitting && core.runningServers()) {
+      e.preventDefault(); quitting = true;
+      core.stopAllServers().finally(() => app.quit());
+    }
+  } catch { /* core unavailable: just quit */ }
+});
 app.on('window-all-closed', () => app.quit());

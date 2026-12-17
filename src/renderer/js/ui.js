@@ -119,3 +119,15 @@ export function showReport(title, r) {
   if (rows.length) showModal(title, rows);
   return rows.length;
 }
+
+// window.prompt() is not available in Electron: small modal text input. Resolves null on cancel.
+export function askText(title, text, value = '', okLabel = 'OK') {
+  return new Promise(res => {
+    const input = h('input', { class: 'input', value, onkeydown: e => { if (e.key === 'Enter') close(input.value); else if (e.key === 'Escape') close(null); } });
+    const close = v => { ov.remove(); res(v); };
+    const ov = h('div', { class: 'overlay', onclick: e => e.target === ov && close(null) },
+      h('div', { class: 'modal' }, h('h3', {}, title), text ? h('p', { class: 'muted' }, text) : null, input,
+        h('div', { class: 'row end' }, h('button', { class: 'btn ghost', onclick: () => close(null) }, 'Cancel'), h('button', { class: 'btn', onclick: () => close(input.value) }, okLabel))));
+    document.body.append(ov); input.focus(); input.select();
+  });
+}

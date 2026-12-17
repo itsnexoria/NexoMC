@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { ROOT, RUNTIME } = require('./paths');
-const { getJSON, writeJSON, download } = require('./util');
+const { getJSON, writeJSON, download, fetchText } = require('./util');
 
 const META = {
   fabric: { base: 'https://meta.fabricmc.net/v2/versions/loader', pick: l => l.find(x => x.loader.stable) || l[0] },
@@ -39,7 +39,10 @@ async function installLoader(p, log) {
       const jar = path.join(forgeDir, `forge-${mc}-${version}-installer.jar`);
       if (!fs.existsSync(jar)) {
         log(`Downloading Forge ${version}`);
-        await download(`https://maven.minecraftforge.net/net/minecraftforge/forge/${mc}-${version}/forge-${mc}-${version}-installer.jar`, jar);
+        const url = `https://maven.minecraftforge.net/net/minecraftforge/forge/${mc}-${version}/forge-${mc}-${version}-installer.jar`;
+        const sha1 = (await fetchText(url + '.sha1')).split(/\s+/)[0];
+        if (!/^[0-9a-f]{40}$/i.test(sha1)) throw new Error('Forge checksum unavailable');
+        await download(url, jar, undefined, { alg: 'sha1', hex: sha1 });
       }
       return { forge: jar };
     } catch (e) {

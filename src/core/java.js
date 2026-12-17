@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { RUNTIME } = require('./paths');
-const { download, getJSON } = require('./util');
+const { download, getJSON, assertSafeArchive } = require('./util');
 
 function javaMajor(mc) {
   if (!/^1\.\d+/.test(mc)) return 21;   // snapshots / new version scheme
@@ -37,11 +37,15 @@ async function installJava(major, prog) {
 
   const osName = { win32: 'windows', darwin: 'mac', linux: 'linux' }[process.platform];
   const arch = process.arch === 'arm64' ? 'aarch64' : 'x64';
-  const url = `https://api.adoptium.net/v3/binary/latest/${major}/ga/${osName}/${arch}/jre/hotspot/normal/eclipse`;
+  const meta = await getJSON(`https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=${arch}&image_type=jre&os=${osName}&vendor=eclipse`, 0);
+  const pkg = Array.isArray(meta) && meta[0]?.binary?.package;
+  if (!pkg || !pkg.link || !/^[0-9a-f]{64}$/i.test(pkg.checksum || '')) throw new Error(`No verified Java ${major} download is available for this system`);
+  const url = pkg.link;
   const archive = path.join(RUNTIME, `java-${major}.${process.platform === 'win32' ? 'zip' : 'tar.gz'}`);
 
   prog(`Downloading Java ${major}`, 0);
-  await download(url, archive, p => prog(`Downloading Java ${major}`, p));
+  await download(url, archive, p => prog(`Downloading Java ${major}`, p), { alg: 'sha256', hex: pkg.checksum });
+  await assertSafeArchive(archive);
   prog(`Extracting Java ${major}`, -1);
   const tmp = dir + '.tmp';
   fs.rmSync(tmp, { recursive: true, force: true });

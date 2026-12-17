@@ -52,16 +52,27 @@ function backupWorld(pid, name) {
   });
 }
 
-function listScreenshots(pid) {
+const thumbCache = new Map();
+async function listScreenshots(pid) {
   const d = path.join(instDir(pid), 'screenshots');
   if (!fs.existsSync(d)) return [];
-  return fs.readdirSync(d).filter(f => f.endsWith('.png'))
+  const shots = fs.readdirSync(d).filter(f => f.endsWith('.png'))
     .map(f => ({ file: f, mtime: fs.statSync(path.join(d, f)).mtimeMs }))
-    .sort((a, b) => b.mtime - a.mtime).slice(0, 60)
-    .map(s => {
+    .sort((a, b) => b.mtime - a.mtime).slice(0, 60);
+  const out = [];
+  for (const s of shots) {
+    const key = path.join(d, s.file) + '|' + s.mtime;
+    let thumb = thumbCache.get(key);
+    if (thumb === undefined) {
       const img = nativeImage.createFromPath(path.join(d, s.file));
-      return { ...s, thumb: img.isEmpty() ? '' : img.resize({ width: 320 }).toDataURL() };
-    });
+      thumb = img.isEmpty() ? '' : img.resize({ width: 320 }).toDataURL();
+      thumbCache.set(key, thumb);
+      if (thumbCache.size > 300) thumbCache.delete(thumbCache.keys().next().value);
+      await new Promise(r => setImmediate(r));
+    }
+    out.push({ ...s, thumb });
+  }
+  return out;
 }
 
 const showScreenshot = (pid, file) => shell.showItemInFolder(path.join(instDir(pid), 'screenshots', path.basename(file)));

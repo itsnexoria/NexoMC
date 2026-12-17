@@ -21,7 +21,7 @@ export function mount() {
   $('#skinbtn').append(icon('shirt'));
   $('#skinbtn').onclick = openSkin;
   $('#login').onclick = async () => {
-    try { S.acct = await nexo.login(); render(); toast('Signed in', 'ok'); }
+    try { S.acct = await nexo.login(); render(); toast('Signed in', 'ok'); if (S.acct.secureStorage === false) toast('No system keyring found: you will need to sign in again after restarting NexoMC', ''); }
     catch (e) { toast('Login failed: ' + errMsg(e), 'err'); }
   };
   $('#offadd').onclick = async () => {

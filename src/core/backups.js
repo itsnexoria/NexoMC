@@ -33,6 +33,7 @@ async function restoreBackup(pid, file) {
   try { if (require('./launch').isRunning()) throw new Error('Close Minecraft before restoring a backup'); } catch (e) { if (/Close Minecraft/.test(e.message)) throw e; }
   const f = path.join(dirOf(pid), safe(file));
   if (!fs.existsSync(f)) throw new Error('Backup not found');
+  await require('./util').assertSafeArchive(f);
   const world = listBackups(pid).find(b => b.file === file)?.world;
   const saves = path.join(instDir(pid), 'saves');
   if (world && fs.existsSync(path.join(saves, world))) {

@@ -17,13 +17,16 @@ export function mount(root) {
 
 export function onShow() { if (!$('#pres').children.length) search(); }
 
-async function search() {
+let moreAt = 0;
+async function search(more = false) {
   const box = $('#pres');
-  box.replaceChildren(h('div', { class: 'empty' }, 'Searching...'));
+  if (more !== true) { moreAt = 0; box.replaceChildren(h('div', { class: 'empty' }, 'Searching...')); }
+  else box.querySelector('.more')?.remove();
   try {
-    const hits = await nexo.searchPacks($('#pq').value.trim());
-    box.replaceChildren();
-    if (!hits.length) box.append(h('div', { class: 'empty' }, 'No modpacks found'));
+    const hits = await nexo.searchPacks($('#pq').value.trim(), moreAt);
+    if (more !== true) box.replaceChildren();
+    moreAt += hits.length;
+    if (!hits.length && !moreAt) box.append(h('div', { class: 'empty' }, 'No modpacks found'));
     for (const m of hits) {
       const forge = m.loaders.length && !m.loaders.some(l => ['fabric', 'quilt', 'forge'].includes(l));
       const btn = h('button', { class: 'btn sm', disabled: forge || null, onclick: () => install(m, btn) }, forge ? 'NeoForge only' : 'Install');
@@ -31,6 +34,7 @@ async function search() {
         h('div', { class: 't' }, h('b', {}, m.title),
           h('small', {}, `${m.author} - ${fmt(m.downloads)} downloads${m.loaders.length ? ' - ' + m.loaders.join(', ') : ''}`), h('small', {}, m.description)), btn));
     }
+    if (hits.length >= 20) box.append(h('button', { class: 'btn ghost more', onclick: () => search(true) }, 'Load more'));
   } catch (e) { box.replaceChildren(h('div', { class: 'empty' }, errMsg(e))); }
 }
 

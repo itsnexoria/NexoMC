@@ -117,3 +117,10 @@ If the profile has a mod with id `nexomod` (or any jar named *nexomod*), the lau
 - Java is extracted to a temp folder first (no half-installed JRE) and downloads are not duplicated.
 - Importing saves never merges into an existing world; .bak files are timestamped; cleanDuplicates never drops the enabled copy; faster bulk imports.
 - Tray: close-to-tray only when a tray exists; menu no longer shows stale enabled state. Corrupt lang files are skipped individually.
+
+## 17.18 - audit pass
+- **Security**: Java (Adoptium SHA-256) and Forge (SHA-1) downloads are now verified; download size cap; archives are listed and refused if they contain `..` or absolute paths before extraction; settings and profile saves are validated; IPC rejects calls that do not come from the launcher UI.
+- **Newly reachable features**: world manager (info, rename, duplicate, export, delete, map), data packs, resource-pack order, mod pinning, support bundle + log upload, profile share codes, skin and cape library (incl. Microsoft account upload).
+- **Quality of life**: Cancel during launch, "Load more" in Modrinth search, performance mods installed once per version/loader (no network on every launch), local servers stop cleanly when the launcher quits, auto-update from GitHub releases (Settings key `autoUpdate`).
+- **Dev**: `npm test`, `npm run check`, `npm run lint`; CI runs on Linux + Windows; tags build Windows/Linux/macOS and publish a release. Add `CSC_LINK` / `CSC_KEY_PASSWORD` repo secrets to sign builds.
+- Known: `minecraft-launcher-core` still pulls the deprecated `request` package; `adm-zip` advisories concern `extractAllTo`, which NexoMC never uses (entries are written manually with path checks).

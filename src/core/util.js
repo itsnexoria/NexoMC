@@ -3,7 +3,9 @@ const path = require('path');
 const crypto = require('crypto');
 const { once } = require('events');
 
-const UA = { 'User-Agent': 'NexoMC/0.17.1' };
+let VERSION = '0';
+try { VERSION = require('../../package.json').version; } catch { /* packaged without package.json */ }
+const UA = { 'User-Agent': `NexoMC/${VERSION}` };
 const enc = encodeURIComponent;
 
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
@@ -51,7 +53,8 @@ async function getJSON(url, ttl = 120000) {
   return pr;
 }
 
-async function download(url, dest, onPct, hash) {
+const MAX_DOWNLOAD = 2 * 2 ** 30;
+async function download(url, dest, onPct, hash, maxBytes = MAX_DOWNLOAD) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), 30000);   // connect / header timeout only
   let r;
@@ -59,6 +62,7 @@ async function download(url, dest, onPct, hash) {
   finally { clearTimeout(timer); }
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   const total = +r.headers.get('content-length') || 0;
+  if (total > maxBytes) { try { await r.body.cancel(); } catch { /* ignore */ } throw new Error(`download too large (${total} bytes)`); }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = dest + '.part';
   const ws = fs.createWriteStream(tmp);
@@ -73,6 +77,7 @@ async function download(url, dest, onPct, hash) {
       if (hs) hs.update(chunk);
       if (!ws.write(chunk)) await once(ws, 'drain');
       got += chunk.length;
+      if (got > maxBytes) throw new Error('download too large');
       if (onPct && total) onPct(got / total);
     }
     ws.end();
@@ -87,5 +92,27 @@ async function download(url, dest, onPct, hash) {
   fs.renameSync(tmp, dest);
 }
 
+async function fetchText(url, timeout = 20000) {
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(timeout) });
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  return (await r.text()).trim();
+}
+
+// Lists an archive with `tar -t` and refuses absolute paths or `..` entries before it is extracted.
+function assertSafeArchive(archive) {
+  const { spawn } = require('child_process');
+  return new Promise((res, rej) => {
+    const t = spawn('tar', ['-tf', archive]);
+    let out = '';
+    t.stdout.on('data', d => { out += d; if (out.length > 64e6) { t.kill(); rej(new Error('archive listing too large')); } });
+    t.on('error', rej);
+    t.on('close', c => {
+      if (c !== 0) return rej(new Error('Cannot read archive'));
+      const bad = out.split(/\r?\n/).find(l => l && (/^([\\/]|[A-Za-z]:)/.test(l) || l.split(/[\\/]/).includes('..')));
+      bad ? rej(new Error('Unsafe path in archive: ' + bad)) : res();
+    });
+  });
+}
+
 const clearCache = () => cache.clear();
-module.exports = { clearCache, UA, enc, readJSON, writeJSON, getJSON, download };
+module.exports = { fetchText, assertSafeArchive, clearCache, UA, enc, readJSON, writeJSON, getJSON, download };

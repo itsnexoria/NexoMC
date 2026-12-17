@@ -1,5 +1,5 @@
 import { $, h, icon, toast } from '../ui.js';
-import { S, cur } from '../state.js';
+import { cur } from '../state.js';
 
 const LINES = [];            // { txt, lvl }
 const MAX = 5000;
@@ -42,6 +42,8 @@ export function mount(root) {
       h('button', { class: 'btn ghost sm', onclick: () => { LINES.length = 0; paint(); } }, icon('trash'), 'Clear'),
       h('button', { class: 'btn ghost sm', id: 'logcopy', onclick: () => navigator.clipboard.writeText($('#log').textContent).then(() => toast('Log copied', 'ok')).catch(() => toast('Copy failed', 'err')) }, icon('copy'), 'Copy log'),
       h('button', { class: 'btn ghost sm', onclick: () => cur() && nexo.openSub(cur().id, 'logs') }, icon('folder'), 'Open logs'),
+      h('button', { class: 'btn ghost sm', title: 'Zip of logs, crash reports and mod list with secrets removed', onclick: async () => { try { const r = await nexo.exportLogs(cur().id, $('#log').textContent); if (r) toast('Support bundle saved', 'ok'); } catch (e) { toast(String(e.message || e), 'err'); } } }, icon('archive'), 'Support bundle'),
+      h('button', { class: 'btn ghost sm', onclick: async () => { try { const r = await nexo.uploadLog(cur().id, $('#log').textContent); if (r) { await navigator.clipboard.writeText(r.url); toast('Link copied: ' + r.url, 'ok'); } } catch (e) { toast(String(e.message || e), 'err'); } } }, icon('link'), 'Upload log'),
       h('small', { class: 'muted', id: 'logcount' })),
     h('pre', { id: 'log' })));
   $('#logfollow').classList.add('on');

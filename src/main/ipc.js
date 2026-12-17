@@ -1,4 +1,6 @@
 const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
 const { ipcMain, dialog } = require('electron');
 const tray = require('./tray');
 
@@ -6,7 +8,12 @@ const tray = require('./tray');
 module.exports = function registerIpc(getWin) {
   const core = () => require('../core');
   const send = (ch, d) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, d); };
-  const on = (ch, fn) => ipcMain.handle(ch, (_, ...a) => fn(...a));
+  const base = pathToFileURL(path.join(__dirname, '../renderer')).href + '/';
+  const on = (ch, fn) => ipcMain.handle(ch, (e, ...a) => {
+    const url = e.senderFrame && e.senderFrame.url;
+    if (!url || !url.startsWith(base)) throw new Error('Blocked: request did not come from the launcher UI');
+    return fn(...a);
+  });
 
   on('sys:info', () => core().sysInfo());
   on('mc:versions', () => core().mcVersions());
@@ -54,7 +61,7 @@ module.exports = function registerIpc(getWin) {
   on('content:list', (id, t) => core().listContent(id, t));
   on('content:remove', (id, t, f) => core().removeContent(id, t, f));
   on('content:toggle', (id, f) => core().toggleMod(id, f));
-  on('content:search', (q, t, id) => core().searchContent(q, t, id));
+  on('content:search', (q, t, id, o) => core().searchContent(q, t, id, o));
   on('content:install', async (id, proj, t) => {
     await core().installFor(id, proj, t, m => send('log', m));
     return core().listContent(id, t);
@@ -80,7 +87,7 @@ module.exports = function registerIpc(getWin) {
 
   on('news:get', () => core().getNews());
   on('ext:open', u => core().openExternal(u));
-  on('packs:search', q => core().searchPacks(q));
+  on('packs:search', (q, o) => core().searchPacks(q, o));
   on('packs:install', id => core().installPack(id, send));
   on('packs:installFile', async () => {
     const r = await dialog.showOpenDialog(getWin(), { properties: ['openFile'], filters: [{ name: 'Modrinth modpack', extensions: ['mrpack'] }] });
@@ -168,6 +175,64 @@ module.exports = function registerIpc(getWin) {
   on('lsrv:folder', id => { const d = core().serverStatus(id).dir; fs.mkdirSync(d, { recursive: true }); return require('electron').shell.openPath(d); });
   on('lsrv:props', (id, p) => core().setServerProps(id, p));
   on('lsrv:world', (id, w) => core().importServerWorld(id, w));
+
+  // ---- worlds, datapacks, resource-pack order, mod pins ----
+  const pick = async (filters, props = ['openFile']) => { const r = await dialog.showOpenDialog(getWin(), { properties: props, filters }); return r.canceled ? null : r.filePaths; };
+  on('world:info', (id, w) => core().worldInfo(id, w));
+  on('world:rename', (id, w, to) => core().renameWorld(id, w, to));
+  on('world:duplicate', (id, w) => core().duplicateWorld(id, w));
+  on('world:delete', (id, w) => core().deleteWorld(id, w));
+  on('world:export', async (id, w) => {
+    const r = await dialog.showSaveDialog(getWin(), { defaultPath: `${w}.zip`, filters: [{ name: 'World archive', extensions: ['zip', 'gz'] }] });
+    return r.canceled ? null : core().exportWorld(id, w, r.filePath);
+  });
+  on('world:map', (id, w, o) => core().renderMap(id, w, o || {}));
+  on('dp:list', (id, w) => core().listDatapacks(id, w));
+  on('dp:toggle', (id, w, f, en) => core().toggleDatapack(id, w, f, !!en));
+  on('dp:remove', (id, w, f) => core().removeDatapack(id, w, f));
+  on('dp:add', async (id, w) => { const f = await pick([{ name: 'Data packs', extensions: ['zip'] }], ['openFile', 'multiSelections']); return f ? core().addDatapacks(id, w, f) : null; });
+  on('rp:list', id => core().listRpacks(id));
+  on('rp:set', (id, files) => core().setRpacks(id, files));
+  on('modmeta:get', id => core().getModMeta(id));
+  on('modmeta:set', (id, f, patch) => core().setModMeta(id, f, patch));
+
+  // ---- support logs and share codes ----
+  on('logs:export', async (id, text) => {
+    const r = await dialog.showSaveDialog(getWin(), { defaultPath: 'nexomc-support.zip', filters: [{ name: 'Support bundle', extensions: ['zip'] }] });
+    return r.canceled ? null : core().exportLogs(id, r.filePath, String(text || ''));
+  });
+  on('logs:upload', async (id, text) => {
+    const r = await dialog.showMessageBox(getWin(), { type: 'question', buttons: ['Upload', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Upload your log to mclo.gs?', detail: 'The log is sent to a public paste site (tokens are removed first). Anyone with the link can read it.' });
+    return r.response === 0 ? core().uploadLog(id, String(text || '')) : null;
+  });
+  on('share:code', id => core().shareCode(id));
+  on('share:import', code => {
+    const { profile, mods } = core().parseShareCode(code);
+    core().saveProfiles([...core().loadProfiles(), profile]);
+    try { tray.refresh(); } catch { /* no tray */ }
+    return { profile, mods };
+  });
+
+  // ---- skin and cape library ----
+  const png = [{ name: 'PNG image', extensions: ['png'] }];
+  on('lib:skins', () => core().listLibrary());
+  on('lib:skinAddFile', async (name, m) => { const f = await pick(png); return f ? core().addLibraryFile(f[0], name, m) : null; });
+  on('lib:skinAddName', n => core().addLibraryFromName(n));
+  on('lib:skinAddAcct', (a, n) => core().addLibraryFromAccount(a, n));
+  on('lib:skinRename', (id, n) => core().renameLibrary(id, n));
+  on('lib:skinRemove', id => core().removeLibrary(id));
+  on('lib:skinApply', (a, id) => core().applyLibrary(a, id));
+  on('lib:capes', () => core().listCapes());
+  on('lib:capeAddFile', async name => { const f = await pick(png); return f ? core().addCapeFile(f[0], name) : null; });
+  on('lib:capeAddName', n => core().addCapeFromName(n));
+  on('lib:capeAddAcct', a => core().addCapeFromAccount(a));
+  on('lib:capeRename', (id, n) => core().renameCape(id, n));
+  on('lib:capeRemove', id => core().removeCape(id));
+  on('lib:capeApply', (a, id) => core().applyCape(a, id));
+  on('ms:skin', a => core().msGetSkin(a));
+  on('ms:upload', async (a, m) => { const f = await pick(png); return f ? core().msUploadFile(a, f[0], m) : null; });
+  on('ms:reset', a => core().msReset(a));
+  on('ms:cape', (a, c) => core().msCape(a, c));
 
   on('win:maximize', () => { const w = getWin(); if (w) w.isMaximized() ? w.unmaximize() : w.maximize(); });
   on('win:close', () => getWin()?.close());
