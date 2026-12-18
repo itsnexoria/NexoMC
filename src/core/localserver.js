@@ -42,10 +42,13 @@ async function jarSource(kind, mc) {
     return { url: `https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(mc)}/${l.loader.version}/${i.version}/server/jar` };
   }
   if (kind === 'paper') {
-    const b = (await getJSON(`https://api.papermc.io/v2/projects/paper/versions/${encodeURIComponent(mc)}/builds`)).builds.filter(x => x.channel === 'default').pop();
-    if (!b) throw new Error(`No stable Paper build for ${mc}`);
-    const a = b.downloads.application;
-    return { url: `https://api.papermc.io/v2/projects/paper/versions/${encodeURIComponent(mc)}/builds/${b.build}/downloads/${a.name}`, hash: { alg: 'sha256', hex: a.sha256 } };
+    // PaperMC's v2 API was shut down; the Fill v3 service replaces it.
+    const builds = await getJSON(`https://fill.papermc.io/v3/projects/paper/versions/${encodeURIComponent(mc)}/builds`);
+    const b = (Array.isArray(builds) ? builds : []).filter(x => String(x.channel).toUpperCase() === 'STABLE').sort((x, y) => y.id - x.id)[0];
+    const dl = b?.downloads?.['server:default'];
+    if (!dl?.url || !/^https:\/\//.test(dl.url)) throw new Error(`No stable Paper build for ${mc}`);
+    const sha = dl.checksums?.sha256;
+    return { url: dl.url, hash: /^[0-9a-f]{64}$/i.test(sha || '') ? { alg: 'sha256', hex: sha } : undefined };
   }
   throw new Error('Unknown server type');
 }
@@ -112,8 +115,10 @@ async function startServer(pid, send, { acceptEula = false } = {}) {
     emit();
     const java = p.javaPath && fs.existsSync(p.javaPath) ? p.javaPath : await ensureJava(await javaMajorFor(st.serverMc || p.mc), (m) => push(`[nexo] ${m}`));
     const mem = Math.max(1, Math.min(32, p.ramGB || 2));
+    if (rec.cancel) throw new Error('Server start cancelled');
     rec.child = spawn(java, [`-Xmx${mem}G`, `-Xms${Math.min(mem, 1)}G`, '-jar', 'server.jar', 'nogui'], { cwd: d });
   } catch (e) { procs.delete(pid); send('server:state', { id: pid, state: 'stopped' }); throw e; }
+  rec.child.stdin.on('error', () => {});   // writing 'stop' to an already-exited server must not crash the launcher (async EPIPE)
   rec.child.stdout.on('data', push); rec.child.stderr.on('data', push);
   rec.child.on('error', e => { push(`[nexo] ${e.message}`); if (!rec.child.pid) { procs.delete(pid); send('server:state', { id: pid, state: 'stopped' }); } });   // spawn failed (e.g. Java missing): 'close' may never fire
   rec.child.on('close', async code => {
@@ -140,7 +145,9 @@ async function backupWorld(pid) {
 }
 
 function stopServer(pid) {
-  const r = procs.get(pid); if (!r?.child) return false;
+  const r = procs.get(pid);
+  if (r && !r.child) { r.cancel = true; return true; }   // still downloading Java: abort before it spawns
+  if (!r?.child) return false;
   r.state = 'stopping'; try { r.child.stdin.write('stop\n'); } catch { /* already closed */ }
   setTimeout(() => { if (procs.get(pid) === r) r.child.kill(); }, 20000).unref();
   return true;

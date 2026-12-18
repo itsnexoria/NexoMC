@@ -165,6 +165,7 @@ async function doLaunch(profileId, send) {
 
   const proc = await client.launch(opts);
   child = closed ? null : proc;
+  if (proc && cancelled && !closed) { stopping = true; proc.kill(); send('progress', { label: 'Cancelled', pct: 0 }); return; }
   if (!proc) { send('state', { running: false }); throw new Error(mclcErr ? `Launch failed: ${mclcErr}` : 'Launch failed - see Console'); }
   send('state', { running: true, minimize: getSettings().minimizeOnLaunch });
   prog('Running', 1);
