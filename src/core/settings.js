@@ -2,7 +2,7 @@ const os = require('os');
 const { file, ROOT } = require('./paths');
 const { readJSON, writeJSON, getJSON } = require('./util');
 
-const DEFAULTS = { autoUpdate: true, useSystemJava: true, accent: '#ff2d3d', accent2: '#ff7a45', effects: true, minimizeOnLaunch: false, snapshots: false, lastProfile: '', mode: 'dark', lang: 'en', discordRpc: false, discordId: '', closeToTray: false, offlineMode: false, onboarded: false };
+const DEFAULTS = { autoUpdate: true, useSystemJava: true, accent: '#ff2d3d', accent2: '#ff7a45', effects: true, minimizeOnLaunch: false, snapshots: false, lastProfile: '', mode: 'dark', lang: 'en', discordRpc: false, discordId: '', discordShowServer: true, discordLookup: true, discordShowName: true, discordButtons: true, closeToTray: false, offlineMode: false, onboarded: false };
 
 const getSettings = () => ({ ...DEFAULTS, ...readJSON(file('settings.json'), {}) });
 // Only plain, well-named keys with the same type as their default are stored; everything else is dropped.

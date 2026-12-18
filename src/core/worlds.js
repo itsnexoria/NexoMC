@@ -64,7 +64,7 @@ function renameWorld(pid, name, to) {
   notRunning();
   const src = worldDir(pid, name), nn = validName(to);
   const dst = path.join(savesDir(pid), nn);
-  if (nn !== name && fs.existsSync(dst)) throw new Error('A world with that name already exists');
+  if (nn !== name && nn.toLowerCase() !== name.toLowerCase() && fs.existsSync(dst)) throw new Error('A world with that name already exists');
   setLevelName(src, nn);
   if (nn !== name) fs.renameSync(src, dst);
   return nn;
@@ -95,7 +95,7 @@ async function exportWorld(pid, name, dest) {
   if (/\.tar\.gz$/.test(dest)) {
     await new Promise((res, rej) => { const t = spawn('tar', ['-czf', dest, '-C', savesDir(pid), '--', name]); t.on('error', rej); t.on('close', c => (c ? rej(new Error('Export failed')) : res())); });
   } else {
-    if (dirSize(d) > 1.5 * 2 ** 30) throw new Error('World is over 1.5 GB: export as .tar.gz instead');
+    if (dirSize(d) > 0.5 * 2 ** 30) throw new Error('World is over 500 MB: export it as .tar.gz instead');
     const z = new AdmZip();
     z.addLocalFolder(d, name);
     z.writeZip(dest);

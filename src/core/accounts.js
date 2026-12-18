@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { safeStorage } = require('electron');
-const { Auth } = require('msmc');
+const msAuth = () => require('msmc').Auth;
 const { file } = require('./paths');
 const { readJSON, writeJSON } = require('./util');
 
@@ -27,7 +27,7 @@ function loadToken(id) {
 }
 
 async function login() {
-  const xbox = await new Auth('select_account').launch('electron');
+  const xbox = await new (msAuth())('select_account').launch('electron');
   const mc = await xbox.getMinecraft();
   const { id, name } = mc.profile;
   if (!acc.list.find(x => x.id === id)) acc.list.push({ id, name });
@@ -85,7 +85,7 @@ async function getAuth() {
   }
   const token = loadToken(a.id);
   if (!token) throw new Error('Session expired - add your account again');
-  const xbox = await new Auth('select_account').refresh(token);
+  const xbox = await new (msAuth())('select_account').refresh(token);
   const mc = await xbox.getMinecraft();
   saveToken(a.id, xbox.save());
   persist();

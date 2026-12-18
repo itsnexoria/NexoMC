@@ -30,6 +30,25 @@ function listWorlds(pid) {
     .sort((a, b) => b.mtime - a.mtime);
 }
 
+async function dirSizeAsync(d) {
+  try {
+    const es = await fs.promises.readdir(d, { withFileTypes: true });
+    const sizes = await Promise.all(es.map(e => { const p = path.join(d, e.name); return e.isDirectory() ? dirSizeAsync(p) : fs.promises.stat(p).then(x => x.size, () => 0); }));
+    return sizes.reduce((a, b) => a + b, 0);
+  } catch { return 0; }
+}
+
+async function listWorldsAsync(pid) {
+  const d = path.join(instDir(pid), 'saves');
+  let es;
+  try { es = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return []; }
+  const out = await Promise.all(es.filter(e => e.isDirectory()).map(async e => {
+    const p = path.join(d, e.name);
+    try { const st = await fs.promises.stat(path.join(p, 'level.dat')); return { name: e.name, size: await dirSizeAsync(p), mtime: st.mtimeMs }; } catch { return null; }
+  }));
+  return out.filter(Boolean).sort((a, b) => b.mtime - a.mtime);
+}
+
 function backupWorld(pid, name) {
   const saves = path.join(instDir(pid), 'saves');
   const world = path.basename(String(name || ''));
@@ -97,4 +116,4 @@ async function deleteShot(pid, f) {
   return true;
 }
 
-module.exports = { shotPath, shotFull, copyShot, deleteShot, listWorlds, backupWorld, listScreenshots, showScreenshot, openSub };
+module.exports = { shotPath, shotFull, copyShot, deleteShot, listWorlds, listWorldsAsync, backupWorld, listScreenshots, showScreenshot, openSub };

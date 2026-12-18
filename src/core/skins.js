@@ -101,6 +101,12 @@ function applySkin(pid, account, loader, log = () => {}) {
   const s = account && account.offline ? read(skinF(account.id)) : null;
   if (!s) { fs.rmSync(pack, { force: true }); pinFile()(dir, SKIN_PACK, false); return false; }
   const slim = (readJSON(META(), {})[account.id] || {}).model === 'slim';
+  const mt = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  const stamp = path.join(dir, 'resourcepacks', SKIN_PACK + '.sig');
+  const sig = `${account.id}|${slim}|${mt(skinF(account.id))}|${mt(META())}|${mt(MCMETA)}`;
+  let same = false;
+  try { same = fs.existsSync(pack) && fs.readFileSync(stamp, 'utf8') === sig; } catch { /* rebuild */ }
+  if (!same) {
   const z = new AdmZip();
   z.addFile('pack.mcmeta', read(MCMETA) || Buffer.from('{"pack":{"pack_format":75,"description":"NexoMC skin"}}'));
   for (const n of NAMES) for (const m of ['wide', 'slim']) z.addFile(`assets/minecraft/textures/entity/player/${m}/${n}.png`, s);
@@ -108,6 +114,8 @@ function applySkin(pid, account, loader, log = () => {}) {
   z.addFile('assets/minecraft/textures/entity/alex.png', s);
   fs.mkdirSync(path.dirname(pack), { recursive: true });
   z.writeZip(pack);
+  try { fs.writeFileSync(stamp, sig); } catch { /* optional */ }
+  }
   pinFile()(dir, SKIN_PACK, true);
 
   const local = path.join(dir, 'CustomSkinLoader', 'LocalSkin');

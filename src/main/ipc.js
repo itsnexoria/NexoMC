@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { pathToFileURL } = require('url');
+const { fileURLToPath } = require('url');
 const { ipcMain, dialog } = require('electron');
 const tray = require('./tray');
 
@@ -8,10 +8,19 @@ const tray = require('./tray');
 module.exports = function registerIpc(getWin) {
   const core = () => require('../core');
   const send = (ch, d) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, d); };
-  const base = pathToFileURL(path.join(__dirname, '../renderer')).href + '/';
+  // Compared as decoded file paths, not URL strings: percent-encoding differs between Electron and Node for
+  // folders with spaces or non-ASCII characters, and a string mismatch would block every call.
+  const rendererDir = path.resolve(__dirname, '../renderer');
+  const norm = p => (process.platform === 'win32' || process.platform === 'darwin' ? p.toLowerCase() : p);
+  const fromUi = url => {
+    try {
+      if (!url || !url.startsWith('file:')) return false;
+      const p = norm(path.resolve(fileURLToPath(url)));
+      return p === norm(rendererDir) || p.startsWith(norm(rendererDir) + path.sep);
+    } catch { return false; }
+  };
   const on = (ch, fn) => ipcMain.handle(ch, (e, ...a) => {
-    const url = e.senderFrame && e.senderFrame.url;
-    if (!url || !url.startsWith(base)) throw new Error('Blocked: request did not come from the launcher UI');
+    if (!fromUi(e.senderFrame && e.senderFrame.url)) throw new Error('Blocked: request did not come from the launcher UI');
     return fn(...a);
   });
 
@@ -76,7 +85,7 @@ module.exports = function registerIpc(getWin) {
   on('import:scan', d => core().scan(d));
   on('import:run', o => core().run(o, send));
 
-  on('library:worlds', id => core().listWorlds(id));
+  on('library:worlds', id => core().listWorldsAsync(id));
   on('backup:list', id => core().listBackups(id));
   on('backup:restore', (id, f) => core().restoreBackup(id, f));
   on('backup:delete', (id, f) => core().deleteBackup(id, f));
@@ -183,8 +192,9 @@ module.exports = function registerIpc(getWin) {
   on('world:duplicate', (id, w) => core().duplicateWorld(id, w));
   on('world:delete', (id, w) => core().deleteWorld(id, w));
   on('world:export', async (id, w) => {
-    const r = await dialog.showSaveDialog(getWin(), { defaultPath: `${w}.zip`, filters: [{ name: 'World archive', extensions: ['zip', 'gz'] }] });
-    return r.canceled ? null : core().exportWorld(id, w, r.filePath);
+    const r = await dialog.showSaveDialog(getWin(), { defaultPath: `${w}.zip`, filters: [{ name: 'World archive (.zip, or .tar.gz for big worlds)', extensions: ['zip', 'gz'] }] });
+    if (r.canceled) return null;
+    return core().exportWorld(id, w, /\.gz$/.test(r.filePath) && !/\.tar\.gz$/.test(r.filePath) ? r.filePath.replace(/\.gz$/, '.tar.gz') : r.filePath);
   });
   on('world:map', (id, w, o) => core().renderMap(id, w, o || {}));
   on('dp:list', (id, w) => core().listDatapacks(id, w));

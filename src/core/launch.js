@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const { shell } = require('electron');
-const { Client } = require('minecraft-launcher-core');
 const { ROOT, instDir } = require('./paths');
 const { getProfile } = require('./profiles');
 const { getAuth, offlineAs } = require('./accounts');
@@ -15,7 +14,7 @@ const { tune } = require('./tune');
 const { liveHint } = require('./doctor');
 const { resolveConflicts } = require('./conflicts');
 const { applySkin, ensureSkinMod } = require('./skins');
-const { setPresence } = require('./discord');
+const { setPresence, noteGameLine } = require('./discord');
 const { listAccounts } = require('./accounts');
 
 const OPTIMIZED_OPTIONS = 'renderDistance:10\nsimulationDistance:8\nmaxFps:260\nenableVsync:false\nentityDistanceScaling:0.75\nparticles:1\nbiomeBlendRadius:1\n';
@@ -71,12 +70,15 @@ async function doLaunch(profileId, send) {
   let authorization, joinAs = null;
   const srv = p.server && (p.servers || []).find(x => x.address === p.server);
   if (srv && srv.as) { joinAs = offlineAs(srv.as); authorization = joinAs.auth; log(`joining ${srv.name || srv.address} as ${srv.as}`); }
-  else authorization = await getAuth();
+  const authP = joinAs ? null : getAuth();
+  if (authP) authP.catch(() => {});
   checkCancel();
   const major = await javaMajorFor(p.mc);
   const javaPath = p.javaPath && fs.existsSync(p.javaPath) ? p.javaPath : await ensureJava(major, prog);
   checkCancel();
 
+  if (authP) authorization = await authP;
+  checkCancel();
   prog(`Installing ${p.loader}`, -1);
   const loader = await installLoader(p, log);
   await ensureVersionJson(p, loader, log);
@@ -104,7 +106,7 @@ async function doLaunch(profileId, send) {
     const dis = resolveConflicts(p.id);
     for (const c of dis) log(`disabled ${c.file}: ${c.reason}`);
   }
-  if (p.autoBackup !== false) { try { await require('./backups').autoBackup(p.id, 5, log); } catch (e) { log('backup: ' + e.message); } }
+  const backupP = p.autoBackup !== false ? require('./backups').autoBackup(p.id, 5, log).catch(e => log('backup: ' + e.message)) : null;
   const accs = listAccounts();
   const acct = joinAs ? joinAs.account : accs.list.find(a => a.id === accs.active);
   try { if (applySkin(p.id, acct, p.loader, log)) await ensureSkinMod(p, log); } catch (e) { log('skin: ' + e.message); }
@@ -137,7 +139,9 @@ async function doLaunch(profileId, send) {
     }
   }
 
+  if (backupP) await backupP;
   checkCancel();
+  const { Client } = require('minecraft-launcher-core');
   const client = new Client();
   const t0 = Date.now();
   let startMs = null;
@@ -147,9 +151,10 @@ async function doLaunch(profileId, send) {
   const hinted = new Set();
   const onLine = m => {
     log(m);
+    try { noteGameLine(String(m)); } catch { /* presence is optional */ }
     try { const h = liveHint(m); if (h && !hinted.has(h.title)) { hinted.add(h.title); send('hint', h); } } catch { /* hints are optional */ }
     if (startMs == null && /Sound engine started|Created: \d+x\d+x\d+ minecraft:textures\/atlas\/blocks|Backend library: LWJGL/.test(String(m))) {
-      startMs = Date.now() - t00; send('startup', { ms: startMs }); setPresence('playing', p);
+      startMs = Date.now() - t00; send('startup', { ms: startMs }); setPresence('playing', p, { user: acct && acct.name });
     }
   };
   client.on('data', onLine);

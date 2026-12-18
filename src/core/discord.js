@@ -3,7 +3,10 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const fs = require('fs');
 const { getSettings } = require('./settings');
+const { instDir } = require('./paths');
+const { getJSON } = require('./util');
 
 let sock = null, ready = false, wanted = null, connecting = false, buf = Buffer.alloc(0);
 let startedAt = Date.now();
@@ -55,26 +58,103 @@ async function connect() {
   s.write(frame(0, { v: 1, client_id: discordId }));
 }
 
+
+const REPO = 'https://github.com/itsnexoria/NexoMC';
+const cap = (str, n = 128) => { str = String(str); return str.length > n ? str.slice(0, n - 1) + '\u2026' : str; };
+const LOADER = { fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', vanilla: 'Vanilla' };
+
+// ctx: { phase, profile, user, host, singleplayer, modCount, online, max }
+function buildActivity(ctx, st = {}) {
+  const p = ctx.profile;
+  const ver = p ? `${LOADER[p.loader] || p.loader} ${p.mc}` : '';
+  const mods = ctx.modCount > 0 ? ` \u00b7 ${ctx.modCount} mods` : '';
+  const showSrv = st.discordShowServer !== false;
+  let details, state;
+  if (ctx.phase === 'launching') { details = 'Launching Minecraft'; state = p ? `${p.name} \u00b7 ${ver}` : ''; }
+  else if (ctx.phase === 'playing') {
+    if (ctx.host) {
+      details = showSrv ? `Playing on ${ctx.host}` : 'Playing on a multiplayer server';
+      state = showSrv && ctx.online != null ? `${ctx.online.toLocaleString('en-US')}${ctx.max ? '/' + ctx.max.toLocaleString('en-US') : ''} online \u00b7 ${ver}${mods}` : `${ver}${mods}`;
+    } else if (ctx.singleplayer) { details = 'Playing singleplayer'; state = `${ver}${mods}`; }
+    else { details = 'In the Minecraft menu'; state = `${ver}${mods}`; }
+  } else { details = 'In the launcher'; state = 'Managing profiles with NexoMC'; }
+  const a = { details: cap(details), state: cap(state || 'NexoMC') };
+  const lookup = showSrv && ctx.host && st.discordLookup !== false && /^[a-z0-9.-]{1,253}$/i.test(ctx.host);
+  a.assets = {
+    large_image: lookup ? `https://api.mcsrvstat.us/icon/${ctx.host}` : 'logo',
+    large_text: cap(ctx.host && showSrv ? ctx.host : 'NexoMC')
+  };
+  if (ctx.phase === 'playing' && ctx.user && st.discordShowName !== false && /^\w{1,16}$/.test(ctx.user)) {
+    a.assets.small_image = `https://mc-heads.net/avatar/${ctx.user}/64`;
+    a.assets.small_text = cap(ctx.user);
+  } else if (a.assets.large_image !== 'logo') { a.assets.small_image = 'logo'; a.assets.small_text = 'NexoMC'; }
+  if (st.discordButtons !== false) a.buttons = [{ label: 'Get NexoMC', url: REPO }];
+  return a;
+}
+
+let ctx = { phase: 'menu', profile: null, user: '', host: '', singleplayer: false, modCount: 0, online: null, max: null };
+let timer = null;
+
 function flush() {
   if (!sock || !ready) return;
-  const activity = wanted ? { ...wanted, timestamps: { start: Math.floor(startedAt / 1000) }, assets: { large_image: 'logo', large_text: 'NexoMC' } } : undefined;
+  let activity;
+  if (wanted) { activity = { ...buildActivity(ctx, getSettings()), timestamps: { start: Math.floor(startedAt / 1000) } }; }
   sock.write(frame(1, { cmd: 'SET_ACTIVITY', args: { pid: process.pid, activity }, nonce: crypto.randomUUID() }));
 }
+const push = () => { connect().then(flush).catch(() => {}); flush(); };
 
-// state: 'menu' | 'launching' | 'playing' | 'off'
-function setPresence(state, profile) {
-  if (state === 'off') wanted = null;
-  else {
-    if (state === 'launching' || state === 'playing') startedAt = state === 'playing' ? Date.now() : startedAt;
-    if (state === 'menu') startedAt = Date.now();
-    const p = profile ? `${profile.name} - ${profile.loader} ${profile.mc}` : '';
-    wanted = state === 'playing' ? { details: 'Playing Minecraft', state: p }
-      : state === 'launching' ? { details: 'Launching Minecraft', state: p } : { details: 'In the launcher', state: 'NexoMC' };
-  }
-  connect().then(flush).catch(() => {});
-  flush();
+function countMods(pid) {
+  try { return fs.readdirSync(require('path').join(instDir(pid), 'mods')).filter(f => /\.jar$/i.test(f)).length; } catch { return 0; }
 }
 
-function stopPresence() { try { sock && sock.destroy(); } catch { /* ignore */ } sock = null; ready = false; wanted = null; }
+async function pollServer() {
+  const host = ctx.host;
+  if (!host || !/^[a-z0-9.-]{1,253}$/i.test(host) || getSettings().discordLookup === false) return;
+  try {
+    const j = await getJSON(`https://api.mcsrvstat.us/3/${host}`, 60000);
+    if (ctx.host !== host) return;
+    if (j && j.players) { ctx.online = +j.players.online; ctx.max = +j.players.max || null; push(); }
+  } catch { /* offline or rate limited: keep what we have */ }
+}
+function watchServer() {
+  clearInterval(timer); timer = null;
+  ctx.online = null; ctx.max = null;
+  if (!ctx.host) return;
+  pollServer();
+  timer = setInterval(pollServer, 60000); if (timer.unref) timer.unref();
+}
 
-module.exports = { setPresence, stopPresence };
+// Feed game log lines in: detects joining/leaving a server or a singleplayer world.
+function noteGameLine(line) {
+  if (!wanted || ctx.phase !== 'playing') return;
+  const m = /Connecting to ([^,\s]+), (\d+)/.exec(line);
+  let changed = false;
+  if (m) {
+    const host = m[2] === '25565' ? m[1] : `${m[1]}:${m[2]}`;
+    if (host !== ctx.host) { ctx.host = host; ctx.singleplayer = false; watchServer(); changed = true; }
+  } else if (/Starting integrated minecraft server/i.test(line)) {
+    ctx.host = ''; ctx.singleplayer = true; watchServer(); changed = true;
+  } else if (/Stopping server|Disconnected from|Lost connection|Saving worlds/i.test(line) && (ctx.host || ctx.singleplayer)) {
+    ctx.host = ''; ctx.singleplayer = false; watchServer(); changed = true;
+  }
+  if (changed) push();
+}
+
+// state: 'menu' | 'launching' | 'playing' | 'off'; extra: { user }
+function setPresence(state, profile, extra = {}) {
+  if (state === 'off') { wanted = null; clearInterval(timer); }
+  else {
+    if (state === 'playing' || state === 'menu') startedAt = Date.now();
+    const prevHost = ctx.host;
+    ctx = { phase: state, profile: profile || null, user: extra.user || ctx.user || '', host: '', singleplayer: false, modCount: profile ? countMods(profile.id) : 0, online: null, max: null };
+    // a profile with a quick-join server starts connected to it
+    if (state === 'playing' && profile && profile.server) ctx.host = String(profile.server).replace(/:25565$/, '');
+    wanted = true;
+    if (ctx.host !== prevHost || state === 'playing') watchServer(); else clearInterval(timer);
+  }
+  push();
+}
+
+function stopPresence() { try { sock && sock.destroy(); } catch { /* ignore */ } sock = null; ready = false; wanted = null; clearInterval(timer); }
+
+module.exports = { setPresence, stopPresence, noteGameLine, buildActivity };

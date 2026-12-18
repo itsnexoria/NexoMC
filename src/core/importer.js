@@ -107,7 +107,7 @@ function scan(dir) {
   if (!exists(root)) throw new Error('Folder not found');
 
   const jars = listDir(root, 'mods', n => n.endsWith('.jar'));
-  const kinds = { fabric: 0, quilt: 0, forge: 0, unknown: 0 };
+  const kinds = { fabric: 0, quilt: 0, forge: 0, neoforge: 0, unknown: 0 };
   for (const j of jars) kinds[jarKind(path.join(root, 'mods', j))]++;
 
   const profiles = [];

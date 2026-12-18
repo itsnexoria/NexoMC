@@ -42,6 +42,10 @@ export function render() {
 
     h('div', { class: 'card' }, h('h3', {}, icon('message-circle'), 'Discord Rich Presence'),
       toggle('Show what I am playing on Discord', S.settings.discordRpc, async v => { await set('discordRpc', v); nexo.applyDiscord(); }),
+      toggle('Show the server I am on', S.settings.discordShowServer !== false, async v => { await set('discordShowServer', v); nexo.applyDiscord(); }),
+      toggle('Show player count and server icon (looks up the server online)', S.settings.discordLookup !== false, async v => { await set('discordLookup', v); nexo.applyDiscord(); }),
+      toggle('Show my username and head', S.settings.discordShowName !== false, async v => { await set('discordShowName', v); nexo.applyDiscord(); }),
+      toggle('Show "Get NexoMC" button', S.settings.discordButtons !== false, async v => { await set('discordButtons', v); nexo.applyDiscord(); }),
       h('label', { class: 'field' }, 'Discord application ID',
         h('input', { class: 'input', value: S.settings.discordId || '', placeholder: '18-19 digit ID from discord.com/developers/applications',
           onchange: async e => { await set('discordId', e.target.value.trim()); nexo.applyDiscord(); toast('Saved', 'ok'); } })),

@@ -54,3 +54,31 @@ test('download refuses files over the size cap and bad checksums', async () => {
     assert.strictEqual(fs.readFileSync(path.join(d, 'c'), 'utf8'), 'hello');
   } finally { srv.closeAllConnections?.(); srv.close(); }
 });
+
+test('safeJvmArgs drops options that can load code or open remote control', () => {
+  const { safeJvmArgs } = require('../src/core/profiles');
+  const out = safeJvmArgs('-Xss2M -Dcom.sun.management.jmxremote.port=9999 -XX:VMOptionsFile=/tmp/x -XX:+UseG1GC -Duser.home=/tmp');
+  assert.strictEqual(out, '-Xss2M -XX:+UseG1GC');
+});
+
+test('NeoForge-only jars are not mistaken for Forge mods', () => {
+  const AdmZip = require('adm-zip'); const { jarKind, compatible } = require('../src/core/jar');
+  const d = tmp(), mk = (n, entries) => { const z = new AdmZip(); for (const e of entries) z.addFile(e, Buffer.from('x')); const f = path.join(d, n); z.writeZip(f); return f; };
+  assert.strictEqual(jarKind(mk('a.jar', ['META-INF/neoforge.mods.toml'])), 'neoforge');
+  assert.strictEqual(jarKind(mk('b.jar', ['META-INF/mods.toml', 'META-INF/neoforge.mods.toml']), 'forge'), 'forge');
+  assert.ok(!compatible('neoforge', 'forge'));
+});
+
+test('discord activity shows server, players and respects privacy', () => {
+  const { buildActivity } = require('../src/core/discord');
+  const p = { name: 'P', loader: 'fabric', mc: '1.21.11' };
+  const a = buildActivity({ phase: 'playing', profile: p, user: 'Steve', host: 'play.example.com', modCount: 12, online: 1234, max: 5000 }, {});
+  assert.equal(a.details, 'Playing on play.example.com');
+  assert.match(a.state, /1,234\/5,000 online/);
+  assert.match(a.assets.large_image, /mcsrvstat\.us\/icon\/play\.example\.com/);
+  const b = buildActivity({ phase: 'playing', profile: p, user: 'Steve', host: 'play.example.com', online: 1 }, { discordShowServer: false, discordButtons: false, discordShowName: false });
+  assert.equal(b.details, 'Playing on a multiplayer server');
+  assert.equal(b.assets.large_image, 'logo');
+  assert.ok(!b.buttons && !b.assets.small_image);
+  assert.equal(buildActivity({ phase: 'playing', profile: p, singleplayer: true }, {}).details, 'Playing singleplayer');
+});

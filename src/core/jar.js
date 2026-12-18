@@ -1,13 +1,14 @@
 const AdmZip = require('adm-zip');
 
-// 'fabric' | 'quilt' | 'forge' (Forge and NeoForge) | 'unknown'
+// 'fabric' | 'quilt' | 'forge' | 'neoforge' (only neoforge.mods.toml: will not load on Forge) | 'unknown'
 function jarKind(file, prefer) {
   try {
     const names = new AdmZip(file).getEntries().map(e => e.entryName);
     const found = [];
     if (names.includes('fabric.mod.json')) found.push('fabric');
     if (names.includes('quilt.mod.json')) found.push('quilt');
-    if (names.some(n => n === 'META-INF/mods.toml' || n === 'META-INF/neoforge.mods.toml' || n === 'mcmod.info')) found.push('forge');
+    if (names.some(n => n === 'META-INF/mods.toml' || n === 'mcmod.info')) found.push('forge');
+    if (names.includes('META-INF/neoforge.mods.toml')) found.push('neoforge');
     if (prefer && found.includes(prefer)) return prefer;
     if (prefer === 'quilt' && found.includes('fabric')) return 'fabric';
     if (found.length) return found[0];
@@ -61,6 +62,7 @@ function iconOf(file) {
     if (st.isDirectory()) { const f = path.join(file, 'pack.png'); if (fs.existsSync(f) && fs.statSync(f).size <= MAXICON) buf = fs.readFileSync(f); }
     else buf = iconFromZip(file);
     const out = buf ? 'data:image/png;base64,' + buf.toString('base64') : null;
+    if (cache.size > 400) cache.clear();   // stale entries (old mtimes) would otherwise pile up forever
     cache.set(key, out);
     return out;
   } catch { return null; }

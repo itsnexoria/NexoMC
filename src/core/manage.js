@@ -5,30 +5,32 @@ const { ROOT, RUNTIME } = require('./paths');
 const { findJava, javaMajorFor, ensureJava } = require('./java');
 const { loadProfiles } = require('./profiles');
 
-function size(p) {
-  let n = 0;
+async function size(p) {
   try {
-    const st = fs.lstatSync(p);
+    const st = await fs.promises.stat(p);
     if (!st.isDirectory()) return st.size;
-    for (const e of fs.readdirSync(p)) n += size(path.join(p, e));
-  } catch { /* gone */ }
-  return n;
+    const es = await fs.promises.readdir(p);
+    return (await Promise.all(es.map(e => size(path.join(p, e))))).reduce((a, b) => a + b, 0);
+  } catch { return 0; }
 }
 const ls = d => { try { return fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name); } catch { return []; } };
 
 async function storageInfo() {
   const profiles = loadProfiles();
   const need = {};
-  for (const p of profiles) { const m = await javaMajorFor(p.mc); (need[m] = need[m] || []).push(p.name); }
-  const javas = ls(RUNTIME).filter(d => /^java-\d+$/.test(d)).map(d => {
+  const majors = await Promise.all(profiles.map(p => javaMajorFor(p.mc)));
+  profiles.forEach((p, i) => { (need[majors[i]] = need[majors[i]] || []).push(p.name); });
+  const javas = await Promise.all(ls(RUNTIME).filter(d => /^java-\d+$/.test(d)).map(async d => {
     const major = +d.slice(5);
-    return { major, size: size(path.join(RUNTIME, d)), usedBy: need[major] || [], ready: !!findJava(path.join(RUNTIME, d)) };
-  }).sort((a, b) => a.major - b.major);
+    return { major, size: await size(path.join(RUNTIME, d)), usedBy: need[major] || [], ready: !!findJava(path.join(RUNTIME, d)) };
+  }));
+  javas.sort((a, b) => a.major - b.major);
   for (const m of Object.keys(need)) if (!javas.some(j => j.major === +m)) javas.push({ major: +m, size: 0, usedBy: need[m], ready: false });
-  const versions = ls(path.join(ROOT, 'versions')).map(id => ({
-    id, size: size(path.join(ROOT, 'versions', id)),
+  const versions = await Promise.all(ls(path.join(ROOT, 'versions')).map(async id => ({
+    id, size: await size(path.join(ROOT, 'versions', id)),
     usedBy: profiles.filter(p => id === p.mc || id.includes(p.mc)).map(p => p.name)
-  })).sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+  })));
+  versions.sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
   return { javas, versions };
 }
 

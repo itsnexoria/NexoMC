@@ -1,4 +1,5 @@
 const fs = require('fs');
+const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { shell } = require('electron');
@@ -55,16 +56,16 @@ function openFolder(id) {
   return shell.openPath(d);
 }
 
-function cloneProfile(id) {
+async function cloneProfile(id) {
   const src = getProfile(id);
   const p = { ...src, id: crypto.randomUUID(), name: src.name + ' copy' };
-  if (fs.existsSync(instDir(id))) fs.cpSync(instDir(id), instDir(p.id), { recursive: true });
+  if (fs.existsSync(instDir(id))) await fs.promises.cp(instDir(id), instDir(p.id), { recursive: true });   // async: a big instance must not freeze the window
   return p;
 }
 
 // Keeps only JVM flags that cannot load code or run commands.
 function safeJvmArgs(s) {
-  const bad = /^-(javaagent|agentlib|agentpath|Xbootclasspath|Xrun|Djava\.system\.class\.loader|Djava\.library\.path|Djdk\.module\.|XX:OnError|XX:OnOutOfMemoryError|XX:Flight|XX:\+?UnlockDiagnostic|XX:Abort)/i;
+  const bad = /^-(javaagent|agentlib|agentpath|Xbootclasspath|Xrun|Djava\.system\.class\.loader|Djava\.library\.path|Djdk\.module\.|XX:OnError|XX:OnOutOfMemoryError|XX:Flight|XX:\+?UnlockDiagnostic|XX:Abort|XX:VMOptionsFile|XX:Flags|XX:ErrorFile|XX:LogFile|XX:\+?StartAttachListener|XX:\+?EnableDynamicAgentLoading|Dcom\.sun\.management|Djdk\.attach|Djava\.rmi|Djava\.security|Djavax\.net|Djava\.io\.tmpdir|Duser\.(home|dir))/i;
   const out = [];
   for (const a of String(s || '').split(/\s+/).filter(Boolean)) {
     if (!/^-[\w:.+=\/-]{1,120}$/.test(a)) break;   // anything shell-like ends the list
@@ -105,7 +106,7 @@ module.exports = { sanitizeForExport, safeJvmArgs, newProfile, loadProfiles, sav
 function deleteProfile(id, withFiles) {
   if (!/^[\w-]+$/.test(id)) throw new Error('bad profile id');
   let list = loadProfiles().filter(p => p.id !== id);
-  if (withFiles) fs.rmSync(instDir(id), { recursive: true, force: true });
+  if (withFiles) { fs.rmSync(instDir(id), { recursive: true, force: true }); fs.rmSync(path.join(require('./paths').DATA, 'servers', id), { recursive: true, force: true }); }
   if (!list.length) list = [newProfile()];
   writeJSON(file('profiles.json'), list);
   return list;

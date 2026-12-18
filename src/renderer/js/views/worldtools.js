@@ -105,7 +105,7 @@ export async function skinLibrary() {
   const box = h('div', { class: 'list' });
   const paint = async () => {
     const [skins, capes] = await Promise.all([run(() => nexo.skinLibrary()), run(() => nexo.capeLibrary())]);
-    box.replaceChildren(
+    box.replaceChildren(...[
       h('h4', {}, 'Skins'),
       ...(skins || []).map(s => h('div', { class: 'item' }, h('img', { src: s.skin, alt: '', width: 40, style: 'image-rendering:pixelated' }),
         h('div', { class: 't' }, h('b', {}, s.name), h('small', {}, s.model)),
@@ -125,7 +125,7 @@ export async function skinLibrary() {
       acct && !acct.offline ? h('div', {}, h('h4', {}, 'Microsoft account'),
         h('div', { class: 'row wrap' },
           btn('Upload skin to my account', 'upload', async () => { await run(() => nexo.msUpload(acct.id, 'classic'), 'Skin uploaded'); }),
-          btn('Reset to default skin', 'refresh', async () => { if (await confirmBox('Reset skin?', 'Your Minecraft account goes back to its default skin.', { okLabel: 'Reset' })) await run(() => nexo.msReset(acct.id), 'Skin reset'); }))) : null);
+          btn('Reset to default skin', 'refresh', async () => { if (await confirmBox('Reset skin?', 'Your Minecraft account goes back to its default skin.', { okLabel: 'Reset' })) await run(() => nexo.msReset(acct.id), 'Skin reset'); }))) : null].filter(Boolean));
   };
   showModal('Skin and cape library', [box], [], 'wide');
   paint();

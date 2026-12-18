@@ -49,6 +49,15 @@ function nexomodState(dir) {
   return { mod, packs };
 }
 
+function newest(d) {
+  let m = 0;
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    m = Math.max(m, e.isDirectory() ? newest(p) : fs.statSync(p).mtimeMs);
+  }
+  return m;
+}
+
 function applyTheme(pid, enabled) {
   const dir = instDir(pid);
   const zipPath = path.join(dir, 'resourcepacks', PACK);
@@ -56,9 +65,13 @@ function applyTheme(pid, enabled) {
   const overridden = nx.mod ? 'mod' : null; // the mod brings its own button/menu skin
   if (enabled && !overridden) {
     fs.mkdirSync(path.dirname(zipPath), { recursive: true });
-    const z = new AdmZip();
-    z.addLocalFolder(SRC);
-    z.writeZip(zipPath);
+    let fresh = false;
+    try { fresh = fs.statSync(zipPath).mtimeMs > newest(SRC); } catch { /* no pack yet */ }
+    if (!fresh) {
+      const z = new AdmZip();
+      z.addLocalFolder(SRC);
+      z.writeZip(zipPath);
+    }
   } else fs.rmSync(zipPath, { force: true });
   setPackEnabled(dir, enabled && !overridden, nx.packs);
   return { overridden, packs: nx.packs };

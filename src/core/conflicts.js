@@ -15,7 +15,17 @@ const RULES = [
   { keep: ['ferritecore'], drop: ['memoryleakfix_old'], why: '' }
 ].filter(r => r.why);
 
+const idCache = new Map();
 function ids(file) {
+  let st = null;
+  try { st = fs.statSync(file); } catch { /* fall through to the uncached path */ }
+  const key = st && `${file}|${st.size}|${st.mtimeMs}`;
+  if (key && idCache.has(key)) return new Set(idCache.get(key));
+  const out = idsUncached(file);
+  if (key) { if (idCache.size > 2000) idCache.clear(); idCache.set(key, out); }
+  return new Set(out);
+}
+function idsUncached(file) {
   const name = path.basename(file).toLowerCase();
   const out = new Set();
   const id = modId(file);
