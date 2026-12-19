@@ -90,3 +90,8 @@ h3{display:flex;align-items:center;gap:8px}
 .theme{width:44px;height:44px;border-radius:14px;border:2px solid transparent;cursor:pointer;transition:transform .15s,border-color .2s}.theme:hover{transform:scale(1.08)}.theme.on{border-color:#fff;box-shadow:0 0 0 2px var(--acc)}
 .field{display:flex;flex-direction:column;gap:4px;font-size:12px;flex:1}
 .wiz .modal h2{font-size:22px}
+
+/* the game is running or the launcher is in the background: stop all GPU-heavy effects */
+body.gaming *,body.idle *{animation:none!important;transition:none!important}
+body.gaming *,body.idle *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.gaming #fx,body.idle #fx{display:none}

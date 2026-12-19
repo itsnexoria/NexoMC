@@ -28,6 +28,7 @@ async function installMrpack(file, send) {
   let dest;
   try {
     const zip = new AdmZip(file);
+    if (zip.getEntries().reduce((n, e) => n + (e.header.size || 0), 0) > 2 * 2 ** 30) throw new Error('Modpack is too large to unpack safely (over 2 GB)');
     const raw = zip.readAsText('modrinth.index.json');
     if (!raw) throw new Error('Not a valid .mrpack file');
     const idx = JSON.parse(raw);

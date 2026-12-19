@@ -19,6 +19,19 @@ app.whenReady().then(() => {
     webPreferences: { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true }
   });
   win.setMenuBarVisibility(false);
+  // (the main process keeps normal priority: the game inherits it)
+  // While the game runs (or the launcher is not focused) the launcher must not compete for CPU/GPU.
+  const os = require('os');
+  const throttle = () => {
+    if (!win || win.isDestroyed()) return;
+    let running = false;
+    try { running = !!require('../core').isRunning(); } catch { /* core not loaded yet */ }
+    const unfocused = !win.isFocused();
+    try { win.webContents.setFrameRate(unfocused ? 5 : 60); } catch { /* unsupported */ }
+    try { for (const m of app.getAppMetrics()) if (m.pid !== process.pid) os.setPriority(m.pid, unfocused && running ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch { /* not permitted: ignore */ }
+  };
+  win.on('focus', throttle); win.on('blur', throttle);
+  const tick = setInterval(throttle, 5000); tick.unref();
   // The UI is local only: never open popups or navigate away from it.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());

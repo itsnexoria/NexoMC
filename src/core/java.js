@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { RUNTIME } = require('./paths');
+const { RUNTIME, ROOT } = require('./paths');
 const { download, getJSON, assertSafeArchive } = require('./util');
 
 function javaMajor(mc) {
@@ -72,7 +72,11 @@ const cache = new Map();
 async function javaMajorFor(mc) {
   if (cache.has(mc)) return cache.get(mc);
   let m = null;
-  try {
+  // the version json is already on disk after the first launch: no network needed
+  if (/^[\w.+-]{1,64}$/.test(String(mc))) {
+    try { m = JSON.parse(fs.readFileSync(path.join(ROOT, 'versions', mc, `${mc}.json`), 'utf8')).javaVersion?.majorVersion || null; } catch { /* not downloaded yet */ }
+  }
+  if (!m) try {
     const man = await getJSON('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json');
     const e = man.versions.find(v => v.id === mc);
     if (e) m = (await getJSON(e.url)).javaVersion?.majorVersion || null;

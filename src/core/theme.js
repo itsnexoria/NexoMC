@@ -65,12 +65,16 @@ function applyTheme(pid, enabled) {
   const overridden = nx.mod ? 'mod' : null; // the mod brings its own button/menu skin
   if (enabled && !overridden) {
     fs.mkdirSync(path.dirname(zipPath), { recursive: true });
+    // rebuilt when the launcher version or any theme file changes (not just mtimes: an update can ship older-dated files)
+    const sig = `${require('./util').UA['User-Agent']}|${newest(SRC)}`;
+    const stamp = zipPath + '.sig';
     let fresh = false;
-    try { fresh = fs.statSync(zipPath).mtimeMs > newest(SRC); } catch { /* no pack yet */ }
+    try { fresh = fs.existsSync(zipPath) && fs.readFileSync(stamp, 'utf8') === sig; } catch { /* rebuild */ }
     if (!fresh) {
       const z = new AdmZip();
       z.addLocalFolder(SRC);
       z.writeZip(zipPath);
+      try { fs.writeFileSync(stamp, sig); } catch { /* optional */ }
     }
   } else fs.rmSync(zipPath, { force: true });
   setPackEnabled(dir, enabled && !overridden, nx.packs);

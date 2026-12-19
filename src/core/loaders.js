@@ -53,6 +53,11 @@ async function installLoader(p, log) {
   }
 
   const vdir = path.join(ROOT, 'versions');
+  // a pinned loader version that is already installed needs no network round trip at all
+  if (p.loaderVersion && /^[\w.+-]{1,64}$/.test(p.loaderVersion) && /^[\w.+-]{1,64}$/.test(mc)) {
+    const id = `${loader}-loader-${p.loaderVersion}-${mc}`;
+    try { if (JSON.parse(fs.readFileSync(path.join(vdir, id, `${id}.json`), 'utf8')).id) return { custom: id }; } catch { /* not installed yet */ }
+  }
   try {
     const { version, base } = await resolveLoader(mc, loader, p.loaderVersion);
     const id = `${loader}-loader-${version}-${mc}`;

@@ -74,8 +74,8 @@ export async function openGraph(focusId) {
     edgeEls.forEach(({ e, el }) => el.classList.toggle('hot', (up.has(e.from) && up.has(e.to)) || (down.has(e.from) && down.has(e.to))));
     try {
       const w = await nexo.whyInstalled(p.id, id);
-      info.replaceChildren(h('b', {}, w.name), h('p', { class: 'muted' }, w.summary),
-        w.chains.length ? h('small', { class: 'muted' }, 'Chain' + (w.chains.length > 1 ? 's' : '') + ': ' + w.chains.slice(0, 4).map(c => c.join(' → ')).join('  |  ')) : null);
+      info.replaceChildren(...[h('b', {}, w.name), h('p', { class: 'muted' }, w.summary),
+        w.chains.length ? h('small', { class: 'muted' }, 'Chain' + (w.chains.length > 1 ? 's' : '') + ': ' + w.chains.slice(0, 4).map(c => c.join(' → ')).join('  |  ')) : null].filter(Boolean));
     } catch (e) { info.replaceChildren(h('small', {}, errMsg(e))); }
   }
   const reset = () => { nodeEls.forEach(el => el.classList.remove('dim', 'sel')); edgeEls.forEach(({ el }) => el.classList.remove('hot')); info.replaceChildren(h('small', { class: 'muted' }, 'Click a mod to see what needs it and what it needs.')); };

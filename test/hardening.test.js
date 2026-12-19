@@ -82,3 +82,10 @@ test('discord activity shows server, players and respects privacy', () => {
   assert.ok(!b.buttons && !b.assets.small_image);
   assert.equal(buildActivity({ phase: 'playing', profile: p, singleplayer: true }, {}).details, 'Playing singleplayer');
 });
+
+test('launcher library and its HTTP stack load (dependency overrides must not break them)', () => {
+  require('minecraft-launcher-core');
+  require('request');
+  require('msmc');
+  require('adm-zip');
+});

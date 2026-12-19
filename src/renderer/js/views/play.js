@@ -50,11 +50,11 @@ export function mount(root) {
 export function render() {
   const p = cur(); if (!p) return;
   $('#hname').textContent = p.name;
-  $('#chips').replaceChildren(
+  $('#chips').replaceChildren(...[
     h('span', { class: 'chip' }, icon('gamepad-2'), 'Minecraft ' + p.mc),
     h('span', { class: 'chip' }, icon('layers'), p.loader),
     p.perfMods && ['fabric', 'forge'].includes(p.loader) ? h('span', { class: 'chip' }, icon('zap'), 'FPS mods') : null,
-    p.menuTheme !== false ? h('span', { class: 'chip' }, icon('sparkles'), 'Menu theme') : null);
+    p.menuTheme !== false ? h('span', { class: 'chip' }, icon('sparkles'), 'Menu theme') : null].filter(Boolean));
 
   const st = S.stats[p.id];
   $('#s-time').textContent = st ? dur(st.ms) : '0m';
@@ -185,6 +185,7 @@ export function bindEvents() {
   nexo.onStartup(({ ms }) => { toast(`Reached the main menu in ${(ms / 1000).toFixed(1)} s`, 'ok'); });
   nexo.onState(async ({ running, crashed, minimize }) => {
     S.running = running;
+    document.body.classList.toggle('gaming', !!running);
     if (running && minimize) nexo.minimize();
     if (!running) {
       nexo.restore();

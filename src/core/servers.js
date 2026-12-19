@@ -33,6 +33,7 @@ function rawPing(host, port, label) {
     });
     s.on('data', d => {
       buf = Buffer.concat([buf, d]);
+      if (buf.length > 2 ** 20) return fin({ online: false });   // a status reply is a few KB; refuse anything absurd
       const a = rv(buf);
       if (!a || buf.length < a[1] + a[0]) return;
       try {

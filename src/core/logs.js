@@ -7,7 +7,12 @@ const { app } = require('electron');
 const { instDir } = require('./paths');
 const { getProfile } = require('./profiles');
 
+const HOME = os.homedir();
+const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// the home folder in any slash style, so a pasted log does not reveal the Windows/Linux username
+const homeRe = HOME && HOME.length > 3 ? new RegExp(HOME.split(/[\\/]+/).filter(Boolean).map(esc).join('[\\\\/]+'), 'gi') : null;
 const redact = s => String(s)
+  .replace(homeRe || /$^/, '~')
   .replace(/(--(?:accessToken|clientId|xuid|session)\s+)\S+/gi, '$1[redacted]')
   .replace(/(access_?token["'=:\s]+)[\w.-]{20,}/gi, '$1[redacted]')
   .replace(/eyJ[\w-]{20,}\.[\w-]{10,}\.[\w-]{10,}/g, '[redacted-jwt]');

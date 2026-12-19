@@ -66,6 +66,8 @@ function show(id) {
   play.bindEvents();
   hooks.all();
 
+  const idle = () => document.body.classList.toggle('idle', !document.hasFocus());
+  addEventListener('focus', idle); addEventListener('blur', idle); idle();
   startFx($('#fx'), () => S.settings.effects !== false);
   $('#wmin').append(icon('minus')); $('#wmax').append(icon('maximize-2')); $('#wclose').append(icon('x'));
   $('#wmin').onclick = () => nexo.minimize();

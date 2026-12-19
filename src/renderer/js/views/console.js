@@ -29,6 +29,8 @@ function paint() {
   if (follow) box.scrollTop = box.scrollHeight;
 }
 const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(paint); } };
+// Unfocused launcher: keep buffering lines but do not touch the DOM until it is focused again.
+addEventListener('focus', () => { if (LINES.length) schedule(); });
 
 export function mount(root) {
   const seg = h('div', { class: 'seg' }, [['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']].map(([k, l]) =>
@@ -56,7 +58,7 @@ export function mount(root) {
       LINES.push({ txt: t, lvl });
     }
     if (LINES.length > MAX) LINES.splice(0, LINES.length - MAX + 1000);
-    schedule();
+    if (document.hasFocus()) schedule();
   });
   paint();
 }

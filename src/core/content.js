@@ -31,13 +31,14 @@ async function installContent(project, type, p, log, seen = new Set(), depth = 0
   seen.add(project);
 
   const dir = contentDir(p.id, type);
-  let url = `${MODRINTH}/project/${project}/version?game_versions=${enc(JSON.stringify([p.mc]))}`;
+  let url = `${MODRINTH}/project/${enc(project)}/version?game_versions=${enc(JSON.stringify([p.mc]))}`;
   if (type === 'mod') url += `&loaders=${enc(JSON.stringify(modLoaders(p)))}`;
   const vs = await getJSON(url);
   if (!vs.length) { log(`skip ${project}: no ${p.mc} build`); return false; }
 
   const v = vs.find(x => x.version_type === 'release') || vs[0];
-  const f = v.files.find(x => x.primary) || v.files[0];
+  const f = (v.files || []).find(x => x.primary) || (v.files || [])[0];
+  if (!f) { log(`skip ${project}: release has no files`); return false; }
   const name = path.basename(String(f.filename));
   if (!name || /^\.+$/.test(name) || !/\.(jar|zip)$/i.test(name)) throw new Error(`Unsafe file name from Modrinth: ${name}`);
   const old = readJSON(manifestF(p.id), {})[v.project_id]?.file;
@@ -90,7 +91,7 @@ async function listContent(pid, type) {
     const full = path.join(d, f);
     let st; try { st = fs.statSync(full); } catch { continue; }
     const dir = st.isDirectory();
-    if (dir ? type === 'mod' : !EXT[type].some(x => f.endsWith(x))) continue;
+    if (dir ? type === 'mod' : !EXT[type].some(x => f.toLowerCase().endsWith(x))) continue;
     out.push({ file: f, dir, size: dir ? 0 : st.size, enabled: !f.endsWith('.disabled'), icon: iconOf(full) });
   }
   return out;
@@ -99,7 +100,7 @@ async function listContent(pid, type) {
 function removeContent(pid, type, file) {
   const f = path.basename(String(file || ''));
   if (!f || f === '.' || f === '..' || f !== file) throw new Error('bad file');
-  if (!EXT[type].some(x => f.endsWith(x)) && !(() => { try { return fs.statSync(path.join(contentDir(pid, type), f)).isDirectory(); } catch { return false; } })()) throw new Error('bad file');
+  if (!EXT[type].some(x => f.toLowerCase().endsWith(x)) && !(() => { try { return fs.statSync(path.join(contentDir(pid, type), f)).isDirectory(); } catch { return false; } })()) throw new Error('bad file');
   fs.rmSync(path.join(contentDir(pid, type), f), { force: true, recursive: true });
   const man = readJSON(manifestF(pid), {});
   for (const k of Object.keys(man)) if (man[k].file === f.replace(/\.disabled$/, '')) delete man[k];
@@ -110,7 +111,7 @@ function removeContent(pid, type, file) {
 function toggleMod(pid, file) {
   const d = contentDir(pid, 'mod');
   const f = path.basename(file);
-  if (!EXT.mod.some(x => f.endsWith(x))) throw new Error('bad file');
+  if (!EXT.mod.some(x => f.toLowerCase().endsWith(x))) throw new Error('bad file');
   const to = f.endsWith('.disabled') ? f.slice(0, -9) : f + '.disabled';
   fs.renameSync(path.join(d, f), path.join(d, to));
   return listContent(pid, 'mod');

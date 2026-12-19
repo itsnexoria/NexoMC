@@ -9,7 +9,10 @@ const { UA, enc, readJSON, writeJSON, getJSON, download } = require('./util');
 
 const API = 'https://api.modrinth.com/v2';
 const latestCache = new Map();
-const sha = (f, alg) => crypto.createHash(alg).update(fs.readFileSync(f)).digest('hex');
+const sha = (f, alg) => new Promise((res, rej) => {
+  const h = crypto.createHash(alg);
+  fs.createReadStream(f).on('data', d => h.update(d)).on('error', rej).on('end', () => res(h.digest('hex')));
+});
 
 async function post(url, body) {
   const r = await fetch(API + url, { method: 'POST', headers: { ...UA, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) });
@@ -25,7 +28,10 @@ async function checkUpdates(pid) {
   let files = [];
   try { files = fs.readdirSync(dir).filter(f => { try { return (f.endsWith('.jar') || f.endsWith('.jar.disabled')) && fs.statSync(path.join(dir, f)).isFile(); } catch { return false; } }); } catch { /* no mods */ }
   if (!files.length) return { items: [], unknown: [] };
-  const byHash = new Map(files.map(f => [sha(path.join(dir, f), 'sha1'), f]));
+  const sums = await Promise.all(files.map(f => sha(path.join(dir, f), 'sha1').catch(() => null)));
+  const byHash = new Map();
+  files.forEach((f, i) => { if (sums[i]) byHash.set(sums[i], f); });
+  if (!byHash.size) return { items: [], unknown: [] };
   const hashes = [...byHash.keys()];
 
   const [cur, latest] = await Promise.all([
@@ -57,10 +63,11 @@ async function updateMod(pid, file, log = () => {}, snap = true) {
   if (snap) { try { const s = require('./backups').snapshotMods(pid); if (s) log(`mods snapshot saved: ${s}`); } catch (e) { log('snapshot: ' + e.message); } }
   const dir = path.join(instDir(pid), 'mods');
   const wasOff = f.endsWith('.disabled');
-  const fl = l.files.find(x => x.primary) || l.files[0];
-  const name = path.basename(fl.filename);
-  const out = path.join(dir, name + (wasOff ? '.disabled' : ''));
+  const fl = (l.files || []).find(x => x.primary) || (l.files || [])[0];
+  if (!fl) return { updated: false };
+  const name = path.basename(String(fl.filename));
   if (!name || /^\.+$/.test(name) || !/\.jar$/i.test(name)) throw new Error('Unsafe file name from Modrinth');
+  const out = path.join(dir, name + (wasOff ? '.disabled' : ''));
   try { await download(fl.url, out, undefined, fl.hashes?.sha512 ? { alg: 'sha512', hex: fl.hashes.sha512 } : undefined); }
   catch (e) { throw new Error(/corrupted/.test(e.message) ? `Download of ${name} was corrupted, try again` : e.message); }
   if (out !== path.join(dir, f)) fs.rmSync(path.join(dir, f), { force: true });

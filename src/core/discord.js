@@ -53,9 +53,10 @@ async function connect() {
       if (msg && msg.evt === 'READY') { ready = true; flush(); }
     }
   });
-  const drop = () => { sock = null; ready = false; };
+  const drop = () => { if (sock === s) { sock = null; ready = false; } };
   s.on('close', drop); s.on('error', drop);
   s.write(frame(0, { v: 1, client_id: discordId }));
+  const hs = setTimeout(() => { if (!ready) { try { s.destroy(); } catch { /* ignore */ } } }, 10000); if (hs.unref) hs.unref();
 }
 
 
@@ -101,6 +102,9 @@ function flush() {
   if (wanted) { activity = { ...buildActivity(ctx, getSettings()), timestamps: { start: Math.floor(startedAt / 1000) } }; }
   sock.write(frame(1, { cmd: 'SET_ACTIVITY', args: { pid: process.pid, activity }, nonce: crypto.randomUUID() }));
 }
+// Discord may start after the launcher, or restart mid-session: keep trying to (re)connect while presence is wanted.
+const retry = setInterval(() => { if (wanted && !sock && !connecting) connect().then(flush).catch(() => {}); }, 20000);
+if (retry.unref) retry.unref();
 const push = () => { connect().then(flush).catch(() => {}); flush(); };
 
 function countMods(pid) {

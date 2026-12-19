@@ -20,7 +20,7 @@ export function startFx(canvas, enabled) {
   (function frame() {
     requestAnimationFrame(frame);
     ctx.clearRect(0, 0, W, H);
-    if (!enabled() || document.hidden) return;
+    if (!enabled() || document.hidden || !document.hasFocus() || document.body.classList.contains('gaming')) return;
     t += 0.02;
     for (const p of ps) {
       p.y -= p.vy; p.x += p.vx + Math.sin(t + p.ph) * 0.15;

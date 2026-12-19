@@ -11,7 +11,6 @@ const count = (pid, sub, ext) => {
 function tune(p, major = 21) {
   const cores = os.cpus().length;
   const total = os.totalmem() / 2 ** 30;
-  const free = os.freemem() / 2 ** 30;
   const mods = count(p.id, 'mods', '.jar');
   const shaders = count(p.id, 'shaderpacks', '.zip') > 0;
   const notes = [];
@@ -43,7 +42,6 @@ function tune(p, major = 21) {
       `-XX:ParallelGCThreads=${Math.max(2, Math.min(cores, 8))}`, '-XX:+UseStringDeduplication'];
     notes.push(cores < 6 ? `${cores} threads -> tuned G1GC (ZGC needs 6+)` : `${ram} GB heap -> tuned G1GC`);
   }
-  if (ram >= 8 && free > ram + 2) { flags.push('-XX:+AlwaysPreTouch'); notes.push('plenty of free memory -> pre-touch heap (smoother)'); }
   return { ramGB: ram, recommendedGB: rec, gc, flags: [...base, ...flags], notes, cores, totalGB: Math.floor(total) };
 }
 
