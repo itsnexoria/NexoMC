@@ -1,9 +1,50 @@
-import { $, h, icon, toast, errMsg } from '../ui.js';
+import { $, h, icon, toast, errMsg, askText } from '../ui.js';
 import { removeProfile } from './profileActions.js';
 import { S, hooks, persist } from '../state.js';
 import { openSkin } from '../skin.js';
 
+let dragId = null;
+
+// Moves the dragged profile to where it was dropped.
+function reorder(to) {
+  const from = S.profiles.findIndex(p => p.id === dragId), at = S.profiles.findIndex(p => p.id === to);
+  if (from < 0 || at < 0 || from === at) return;
+  S.profiles.splice(at, 0, ...S.profiles.splice(from, 1));
+  persist(); render();
+}
+
+// Right-click (or the menu key) on a profile.
+function menu(e, p) {
+  e.preventDefault();
+  document.querySelector('.ctx')?.remove();
+  const close = () => { m.remove(); removeEventListener('pointerdown', outside, true); removeEventListener('keydown', esc, true); };
+  const outside = ev => { if (!m.contains(ev.target)) close(); };
+  const esc = ev => { if (ev.key === 'Escape') close(); };
+  const item = (ic, label, run, cls = '') => h('button', { role: 'menuitem', class: cls, onclick: async () => {
+    close(); try { await run(); } catch (err) { toast(errMsg(err), 'err'); }
+  } }, icon(ic), label);
+  const m = h('div', { class: 'ctx', role: 'menu' },
+    item('file-text', 'Rename', async () => {
+      const name = (await askText('Rename profile', '', p.name, 'Save'))?.trim();
+      if (name) { p.name = name.slice(0, 60); persist(); hooks.all(); }
+    }),
+    item('copy', 'Duplicate', async () => {
+      await nexo.saveProfiles(S.profiles);
+      const c = await nexo.cloneProfile(p.id); S.profiles.push(c); S.cur = c.id; persist(); hooks.all(); toast('Profile cloned', 'ok');
+    }),
+    item('folder', 'Open folder', () => nexo.openFolder(p.id)),
+    item('trash', 'Delete profile', () => removeProfile(p), 'del'));
+  document.body.append(m);
+  const box = e.currentTarget?.getBoundingClientRect();
+  const x = e.clientX || box.left + 20, y = e.clientY || box.bottom;
+  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
+  addEventListener('pointerdown', outside, true); addEventListener('keydown', esc, true);
+  m.firstChild.focus();
+}
+
 export function mount() {
+  $('#psearch').oninput = render;
   $('#impp').append(icon('download'));
   $('#addp').append(icon('plus'));
 
@@ -35,9 +76,18 @@ export function mount() {
 
 export function render() {
   const list = $('#plist'); list.replaceChildren();
-  for (const p of S.profiles)
-    list.append(h('div', { class: 'pi' + (p.id === S.cur ? ' sel' : ''),  onclick: () => { S.cur = p.id; hooks.all(); } },
-      h('span', { class: 'pdot', style: p.color ? `background:${p.color};color:${p.color}` : 'color:var(--acc)' }),
+  const search = $('#psearch'); search.hidden = S.profiles.length < 5;
+  const q = search.hidden ? '' : search.value.trim().toLowerCase();
+  for (const p of S.profiles.filter(p => `${p.name} ${p.loader} ${p.mc}`.toLowerCase().includes(q)))
+    list.append(h('div', { class: 'pi' + (p.id === S.cur ? ' sel' : ''), draggable: 'true', tabindex: 0,
+      oncontextmenu: e => menu(e, p),
+      onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) { S.cur = p.id; hooks.all(); } },
+      ondragstart: e => { dragId = p.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', p.id); },
+      ondragover: e => { if (dragId) e.preventDefault(); },
+      ondrop: e => { e.preventDefault(); reorder(p.id); },
+      ondragend: () => { dragId = null; },
+      onclick: () => { S.cur = p.id; hooks.all(); } },
+      h('span', { class: 'pdot ' + p.loader, title: p.loader, style: p.color ? `background-color:${p.color}` : '' }),
       h('div', { class: 'pt' }, h('b', {}, p.name), h('small', {}, `${p.loader} ${p.mc} - ${p.ramGB} GB`)),
       h('button', { class: 'icon-btn x', title: 'Delete profile', onclick: e => { e.stopPropagation(); removeProfile(p); } }, icon('trash'))));
 
@@ -48,6 +98,7 @@ export function render() {
 
   const a = S.acct.list.find(x => x.id === S.acct.active);
   const av = $('#avatar');
+  av.onerror = () => { av.onerror = null; av.src = 'assets/icon.png'; };
   av.src = a ? `https://mc-heads.net/avatar/${a.offline ? a.name : a.id}/34` : '';
   if (a && a.offline) nexo.getSkin(a.id).then(sk => { if (sk.skin && S.acct.active === a.id) localHead(sk.skin).then(u => { if (u) av.src = u; }); }).catch(() => {});
 }

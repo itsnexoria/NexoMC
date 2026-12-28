@@ -56,12 +56,9 @@ crash analysis.
 ## v0.8 – Glass UI & menu theme
 - Glass-style UI (blur, glow, Lucide icons, Space Grotesk + JetBrains Mono fonts), themed to the NexoMC logo.
 - **Menu theme**: a resource pack (`src/assets/menu-pack`) auto-installed and enabled per profile (toggle in Settings → Game window & look). Restyles buttons, title logo, panorama, splashes, and menu text.
-  It is a resource pack, not a compiled Java mod; deeper menu changes need a real Fabric mod built with JDK + Gradle.
+  It is a resource pack, not a compiled Java mod. Rebuild the textures with `python3 scripts/menu_theme.py` (needs Pillow and numpy).
   `pack_format` is a best guess for 1.21.11; adjust `src/assets/menu-pack/pack.mcmeta` if the game flags it.
 - Licenses: Space Grotesk and JetBrains Mono (OFL), Lucide icons (ISC) — see `src/renderer/assets/fonts`.
-
-## nexomod override
-If the profile has a mod with id `nexomod` (or any jar named *nexomod*), the launcher's menu theme is disabled so your mod controls the menus. A resource pack named *nexomod* is placed above the launcher theme (higher priority).
 
 ## v0.10 features
 - **Skins & capes** (offline accounts): 3D preview, upload / copy from a username, classic or slim. Applied via a resource pack (default skins) + CustomSkinLoader (auto-installed on Fabric/Quilt/Forge).
@@ -69,7 +66,6 @@ If the profile has a mod with id `nexomod` (or any jar named *nexomod*), the lau
 - **Mod update checker** (Content -> Mods -> Check updates), **collections**, **shader switcher** with FPS estimates, **conflict auto-disable** (OptiFine vs Sodium/Iris...), **pre-launch auto-tune** (JVM flags + RAM from your CPU/RAM/mod count).
 - **Crash viewer** with one-click fixes; **launch-time and FPS history** (FPS is entered by you: Minecraft can't report it); **server favourites** with MOTD, players and ping history.
 - **Screenshot gallery** (copy / save / delete), **console** filter + copy, **light mode + accent presets**, **Discord Rich Presence** (needs your own Discord application ID), **system tray** quick launch, **languages** (en, es, pt, fr, de, af + your own `data/lang/<code>.json`).
-- If a mod named `nexomod` (or id `hudedit`) is installed, the launcher menu theme steps aside.
 
 ## 0.12.0
 - Launcher > Java & versions: see/download/remove Java runtimes and Minecraft versions, with disk use.

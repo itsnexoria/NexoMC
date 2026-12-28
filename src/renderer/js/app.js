@@ -5,6 +5,7 @@ import * as play from './views/play.js';
 import * as content from './views/content.js';
 import * as packs from './views/packs.js';
 import * as news from './views/news.js';
+import * as motion from './motion.js';
 import { startFx, setFxColor } from './fx.js';
 import { openPalette } from './palette.js';
 import * as library from './views/library.js';
@@ -12,7 +13,7 @@ import * as importer from './views/import.js';
 import * as settings from './views/settings.js';
 import * as launcher from './views/launcher.js';
 import * as consoleView from './views/console.js';
-import { initLang, translateStatic } from './i18n.js';
+import { initLang, translateStatic, tr } from './i18n.js';
 import { openSkin } from './skin.js';
 import { maybeStartWizard } from './wizard.js';
 
@@ -39,6 +40,10 @@ function mountTabs() {
 function show(id) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-' + id));
+  const head = $('#pagehead');
+  head.hidden = id === 'play';
+  head.textContent = tr(TABS.find(t => t[0] === id)[1]);
+  motion.enter($('#t-' + id));
   if (id === 'content') content.onShow();
   if (id === 'packs') packs.onShow();
   if (id === 'library') library.onShow();
@@ -65,6 +70,7 @@ function show(id) {
   consoleView.mount($('#t-console'));
   play.bindEvents();
   hooks.all();
+  motion.mount();
 
   const idle = () => document.body.classList.toggle('idle', !document.hasFocus());
   addEventListener('focus', idle); addEventListener('blur', idle); idle();

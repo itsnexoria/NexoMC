@@ -1,12 +1,18 @@
 import { $, h, icon, toast, errMsg, dur, showModal, spark } from '../ui.js';
-import { tr } from '../i18n.js';
+import { tr, code } from '../i18n.js';
 import { S, hooks, cur, persist } from '../state.js';
 
 const stat = (label, id, ic) => h('div', { class: 'stat' }, icon(ic), h('div', {}, h('small', {}, label), h('b', { id })));
 
 export function mount(root) {
   root.append(
-    h('div', { class: 'hero' }, h('img', { class: 'hero-emblem', src: 'assets/mcblock.png', alt: '' }), h('div', { class: 'hero-body' },
+    h('div', { class: 'hero' },
+      h('div', { class: 'hero-tools' },
+        h('button', { class: 'btn ghost sm', onclick: pickCover }, icon('image'), 'Change banner'),
+        h('button', { class: 'btn ghost sm', id: 'nocover', onclick: () => { cur().cover = ''; persist(); render(); } }, 'Reset')),
+      h('div', { class: 'sky', 'aria-hidden': 'true' },
+        [1, 2, 3].map(() => h('i', { class: 'cloud' })), [1, 2, 3, 4, 5, 6, 7].map(() => h('i', { class: 'star-px' })), h('i', { class: 'comet' })),
+      h('img', { class: 'hero-emblem', src: 'assets/island.svg', alt: '' }), h('div', { class: 'hero-body' },
       h('div', { class: 'chips', id: 'chips' }),
       h('h1', { id: 'hname' }),
       h('div', { class: 'row' },
@@ -22,6 +28,11 @@ export function mount(root) {
       h('div', { class: 'card-head' }, h('h3', {}, icon('log-in'), 'Auto-join on launch')),
       h('input', { class: 'input', id: 'server', placeholder: 'play.example.com:25565 (leave empty to open the main menu)',
         oninput: e => { cur().server = e.target.value.trim(); persist(); } })),
+
+    h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h3', {}, icon('file-text'), 'Notes')),
+      h('textarea', { class: 'input', id: 'notes', rows: 3, maxlength: 4000, placeholder: 'Coordinates, seeds, to-do list... saved with this profile',
+        oninput: e => { cur().notes = e.target.value; persist(); } })),
 
     h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', {}, icon('server'), 'Servers'),
@@ -52,6 +63,7 @@ export function render() {
   $('#hname').textContent = p.name;
   $('#chips').replaceChildren(...[
     h('span', { class: 'chip' }, icon('gamepad-2'), 'Minecraft ' + p.mc),
+    S.stats[p.id]?.last ? h('span', { class: 'chip' }, icon('clock'), `${tr('Played')} ${ago(S.stats[p.id].last)}`) : null,
     h('span', { class: 'chip' }, icon('layers'), p.loader),
     p.perfMods && ['fabric', 'forge'].includes(p.loader) ? h('span', { class: 'chip' }, icon('zap'), 'FPS mods') : null,
     p.menuTheme !== false ? h('span', { class: 'chip' }, icon('sparkles'), 'Menu theme') : null].filter(Boolean));
@@ -62,6 +74,11 @@ export function render() {
   $('#s-ram').textContent = p.ramGB + ' GB';
   $('#s-loader').textContent = p.loader;
   $('#server').value = p.server || '';
+  $('#notes').value = p.notes || '';
+  const hero = document.querySelector('.hero'), cover = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(p.cover || '') ? p.cover : '';
+  hero.classList.toggle('covered', !!cover);
+  hero.style.backgroundImage = cover ? `url("${cover}")` : '';
+  $('#nocover').hidden = !cover;
 
   const b = $('#play');
   b.replaceChildren(icon(S.running || S.launching ? 'stop' : 'play'), tr(S.running ? 'STOP' : S.launching ? 'CANCEL' : 'PLAY'));
@@ -69,6 +86,37 @@ export function render() {
   renderServers();
   renderHistory();
   renderFriends();
+}
+
+// Banner: downscaled to a small JPEG and stored on the profile as a data URL.
+function pickCover() {
+  const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+  input.onchange = async () => {
+    const p = cur(), f = input.files[0]; if (!f) return;
+    try {
+      const img = await createImageBitmap(f), k = Math.min(1, 1280 / img.width);
+      const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      p.cover = c.toDataURL('image/jpeg', 0.82);
+      persist(); render();
+    } catch { toast('Could not read that image', 'err'); }
+  };
+  input.click();
+}
+
+const ago = t => {
+  const s = (t - Date.now()) / 1000, rtf = new Intl.RelativeTimeFormat(code, { numeric: 'auto' });
+  const [unit, len] = [['day', 86400], ['hour', 3600], ['minute', 60]].find(([, n]) => -s >= n) || ['minute', 60];
+  return rtf.format(Math.round(s / len), unit);
+};
+
+let since = 0, clock;
+function sessionClock(on) {
+  if (!on) { clearInterval(clock); since = 0; return; }
+  if (since) return;
+  since = Date.now();
+  const tick = () => { $('#status').textContent = `${tr('Playing for')} ${dur(Date.now() - since)}`; };
+  clock = setInterval(tick, 30000); tick();
 }
 
 const pingCache = new Map();
@@ -194,6 +242,7 @@ export function bindEvents() {
       S.stats = await nexo.getStats();
     }
     render();
+    sessionClock(running);
   });
 }
 

@@ -4,22 +4,21 @@
 <title>NexoMC</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="styles2.css">
 </head>
 <body>
 <div id="splash"><img src="assets/logo.jpg" alt=""><div class="bar ind"><i></i></div></div>
 <canvas id="fx"></canvas>
 <header class="titlebar"><div class="tb-title"><img src="assets/icon.png" alt=""><span>NexoMC</span></div><div class="tb-hint"><kbd>Ctrl</kbd><kbd>K</kbd> command palette</div><div class="tb-btns"><button id="wmin" title="Minimize"></button><button id="wmax" title="Maximize"></button><button id="wclose" title="Close"></button></div></header>
 <div class="app">
+  <nav class="tabs" id="tabs" aria-label="Sections"></nav>
   <aside class="side">
-    <div class="brand"><img src="assets/icon.png" alt=""><span class="brand-name">NexoMC</span></div>
-
     <div class="side-head"><span>Profiles</span>
       <div class="row tight">
         <button class="icon-btn" id="impp" title="Import profile"></button>
         <button class="icon-btn" id="addp" title="New profile"></button>
       </div>
     </div>
+    <input class="input sm" id="psearch" type="search" placeholder="Search profiles" hidden>
     <div class="plist" id="plist"></div>
 
     <div class="account">
@@ -36,7 +35,7 @@
   </aside>
 
   <main class="main">
-    <nav class="tabs" id="tabs"></nav>
+    <h1 class="pagehead" id="pagehead" hidden></h1>
     <section class="tab on" id="t-play"></section>
     <section class="tab" id="t-content"></section>
     <section class="tab" id="t-packs"></section>

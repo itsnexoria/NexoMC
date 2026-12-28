@@ -16,7 +16,7 @@ function box(img, u, v, w, h, d, { grow = 0, mirror = false, sc = 1 } = {}) {
   const el = document.createElement('div'); el.className = 'box';
   const W = (w + grow * 2) * S, H = (h + grow * 2) * S, D = (d + grow * 2) * S;
   el.style.width = W + 'px'; el.style.height = H + 'px';
-  const F = (x, y, fw, fh, flip) => cv(img, x * sc, y * sc, fw * sc, fh * sc, flip !== mirror ? true : false);
+  const F = (x, y, fw, fh, flip) => cv(img, x * sc, y * sc, fw * sc, fh * sc, !!flip !== mirror);
   const face = (canvas, fw, fh, tf) => {
     canvas.className = 'face'; canvas.style.width = fw + 'px'; canvas.style.height = fh + 'px';
     canvas.style.left = (W - fw) / 2 + 'px'; canvas.style.top = (H - fh) / 2 + 'px'; canvas.style.transform = tf;
@@ -48,11 +48,11 @@ export async function buildPlayer(skinSrc, { slim = false, cape = null } = {}) {
     b.style.marginLeft = (-w / 2 * S) + 'px'; parts.push(b);
     return b;
   };
-  // x,y = top-left of the part, measured from the centre of the body (x) and the top of the head (y)
-  const P = (u, v, w, h, d, x, y, o = {}) => add(u, v, w, h, d, x + w / 2, y, o);
+  // x = centre of the part measured from the centre of the body, y = its top measured from the top of the head
+  const P = (u, v, w, h, d, x, y, o = {}) => add(u, v, w, h, d, x, y, o);
   P(0, 0, 8, 8, 8, 0, 0);                                   // head
   P(16, 16, 8, 12, 4, 0, 8);                                 // body
-  P(40, 16, aw, 12, 4, -4 - aw / 2 + 0 + 0, 8);              // right arm (viewer left)
+  P(40, 16, aw, 12, 4, -4 - aw / 2, 8);              // right arm (viewer left)
   P(legacy ? 40 : 32, legacy ? 16 : 48, aw, 12, 4, 4 + aw / 2, 8, { mirror: legacy });  // left arm
   P(0, 16, 4, 12, 4, -2, 20);                                // right leg
   P(legacy ? 0 : 16, legacy ? 16 : 48, 4, 12, 4, 2, 20, { mirror: legacy });           // left leg

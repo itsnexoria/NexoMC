@@ -113,9 +113,7 @@ async function doLaunch(profileId, send) {
 
   const optF = path.join(dir, 'options.txt');
   if (p.optimizedOptions && !fs.existsSync(optF)) fs.writeFileSync(optF, OPTIMIZED_OPTIONS);
-  const th = applyTheme(p.id, p.menuTheme !== false);
-  if (th.overridden) log('nexomod found: launcher menu theme disabled, nexomod controls the menus');
-  else if (th.packs.length) log(`nexomod pack (${th.packs[0]}) placed above the launcher theme`);
+  applyTheme(p.id, p.menuTheme !== false);
 
   const t = p.autoTune !== false ? tune(p, major) : null;
   if (t) { log('auto-tune: ' + t.notes.join('; ')); }

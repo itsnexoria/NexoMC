@@ -34,6 +34,7 @@ dark.addEventListener('change', () => applyMode());
 
 export const applyAccent = () => {
   applyMode();
+  document.body.classList.toggle('calm', S.settings.effects === false);
   const r = document.documentElement.style;
   r.setProperty('--acc', S.settings.accent || '#ff2d3d');
   r.setProperty('--acc2', S.settings.accent2 || '#ff7a45');

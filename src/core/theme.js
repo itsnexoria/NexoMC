@@ -4,7 +4,6 @@ const fs = require('fs');
 const path = require('path');
 const AdmZip = require('adm-zip');
 const { instDir } = require('./paths');
-const { modId } = require('./jar');
 
 const PACK = 'NexoMC Menu Theme.zip';
 const SRC = path.join(__dirname, '..', 'assets', 'menu-pack');
@@ -14,17 +13,15 @@ const parseList = (line, prefix) => {
   try { const v = JSON.parse(line.slice(prefix.length)); return Array.isArray(v) ? v : null; } catch { return null; }
 };
 
-function setPackEnabled(dir, enabled, top = []) {
+function setPackEnabled(dir, enabled) {
   const f = path.join(dir, 'options.txt');
-  if (!enabled && !top.length && !fs.existsSync(f)) return;
+  if (!enabled && !fs.existsSync(f)) return;
   const lines = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean) : [];
 
   const i = lines.findIndex(l => l.startsWith('resourcePacks:'));
   let list = (i >= 0 && parseList(lines[i], 'resourcePacks:')) || ['vanilla'];
   list = list.filter(x => x !== ID);
   if (enabled) list.push(ID);
-  const tops = top.map(n => `file/${n}`);
-  list = list.filter(x => !tops.includes(x)).concat(tops);
   const line = 'resourcePacks:' + JSON.stringify(list);
   if (i >= 0) lines[i] = line; else lines.push(line);
 
@@ -36,17 +33,6 @@ function setPackEnabled(dir, enabled, top = []) {
   }
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(f, lines.join('\n') + '\n');
-}
-
-const isNexo = n => /nexomod/i.test(n);
-const ls = d => { try { return fs.readdirSync(d); } catch { return []; } };
-
-// "nexomod" (a mod or a resource pack in the profile) always wins over the launcher theme.
-function nexomodState(dir) {
-  const mods = path.join(dir, 'mods');
-  const mod = ls(mods).some(f => f.endsWith('.jar') && (isNexo(f) || /^(nexomod|hudedit)$/.test(String(modId(path.join(mods, f)) || '').toLowerCase())));
-  const packs = ls(path.join(dir, 'resourcepacks')).filter(f => isNexo(f) && !f.endsWith('.disabled') && f !== PACK);
-  return { mod, packs };
 }
 
 function newest(d) {
@@ -61,9 +47,7 @@ function newest(d) {
 function applyTheme(pid, enabled) {
   const dir = instDir(pid);
   const zipPath = path.join(dir, 'resourcepacks', PACK);
-  const nx = nexomodState(dir);
-  const overridden = nx.mod ? 'mod' : null; // the mod brings its own button/menu skin
-  if (enabled && !overridden) {
+  if (enabled) {
     fs.mkdirSync(path.dirname(zipPath), { recursive: true });
     // rebuilt when the launcher version or any theme file changes (not just mtimes: an update can ship older-dated files)
     const sig = `${require('./util').UA['User-Agent']}|${newest(SRC)}`;
@@ -77,8 +61,7 @@ function applyTheme(pid, enabled) {
       try { fs.writeFileSync(stamp, sig); } catch { /* optional */ }
     }
   } else fs.rmSync(zipPath, { force: true });
-  setPackEnabled(dir, enabled && !overridden, nx.packs);
-  return { overridden, packs: nx.packs };
+  setPackEnabled(dir, enabled);
 }
 
 // Puts an extra pack (e.g. the skin pack) on top of the list in options.txt, or removes it.
