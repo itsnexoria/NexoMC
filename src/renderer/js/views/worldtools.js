@@ -102,31 +102,50 @@ export async function shareDialog() {
 
 export async function skinLibrary() {
   const acct = S.acct.list.find(a => a.id === S.acct.active);
-  const box = h('div', { class: 'list' });
+  const microsoft = acct && !acct.offline;
+  const box = h('div', { class: 'list' }), msBox = h('div', { class: 'list' });
+  const model = h('select', { class: 'input sm', title: 'Arm model for skins you add or upload', style: 'width:auto;flex:none' }, h('option', { value: 'classic' }, 'Classic'), h('option', { value: 'slim' }, 'Slim'));
+  const thumb = src => h('img', { src, alt: '', width: 40, style: 'image-rendering:pixelated' });
+  const row = ({ img, name, sub, use, rename, remove }) => h('div', { class: 'item' }, thumb(img),
+    h('div', { class: 't' }, h('b', {}, name), sub ? h('small', {}, sub) : null),
+    use ? h('button', { class: 'btn sm', onclick: use }, 'Use') : null,
+    h('button', { class: 'icon-btn', title: 'Rename', onclick: async () => { const n = await askText('Rename', '', name, 'Save'); if (n) { await run(() => rename(n)); paint(); } } }, icon('file-text')),
+    h('button', { class: 'icon-btn', title: 'Remove', onclick: async () => { await run(remove); paint(); } }, icon('trash')));
+  const byName = (label, title, add) => btn(label, 'user-plus', async () => { const n = await askText(title, '', '', 'Add'); if (n) { await run(() => add(n)); paint(); } });
   const paint = async () => {
     const [skins, capes] = await Promise.all([run(() => nexo.skinLibrary()), run(() => nexo.capeLibrary())]);
     box.replaceChildren(...[
       h('h4', {}, 'Skins'),
-      ...(skins || []).map(s => h('div', { class: 'item' }, h('img', { src: s.skin, alt: '', width: 40, style: 'image-rendering:pixelated' }),
-        h('div', { class: 't' }, h('b', {}, s.name), h('small', {}, s.model)),
-        acct ? h('button', { class: 'btn sm', onclick: async () => { await run(() => nexo.applySkin(acct.id, s.id), 'Skin applied'); } }, 'Use') : null,
-        h('button', { class: 'icon-btn', onclick: async () => { await run(() => nexo.removeSkin(s.id)); paint(); } }, icon('trash')))),
-      h('div', { class: 'row wrap' },
-        btn('Add from file', 'plus', async () => { await run(() => nexo.addSkinFile('', 'classic')); paint(); }),
-        btn('Add by username', 'user-plus', async () => { const n = await askText('Skin from username', '', '', 'Add'); if (n) { await run(() => nexo.addSkinName(n)); paint(); } })),
+      ...(skins || []).map(s => row({ img: s.skin, name: s.name, sub: s.model,
+        use: acct && (async () => { await run(() => nexo.applySkin(acct.id, s.id), 'Skin applied'); if (microsoft) paintMs(); }),
+        rename: n => nexo.renameSkin(s.id, n), remove: () => nexo.removeSkin(s.id) })),
+      h('div', { class: 'row wrap' }, model,
+        btn('Add from file', 'plus', async () => { await run(() => nexo.addSkinFile('', model.value)); paint(); }),
+        byName('Add by username', 'Skin from username', n => nexo.addSkinName(n)),
+        acct ? btn('Save my current skin', 'save', async () => { if (await run(() => nexo.addSkinAccount(acct.id, ''), 'Skin saved')) paint(); }) : null),
       h('h4', {}, 'Capes'),
-      ...(capes || []).map(c => h('div', { class: 'item' }, h('img', { src: c.cape, alt: '', width: 40, style: 'image-rendering:pixelated' }),
-        h('div', { class: 't' }, h('b', {}, c.name)),
-        acct ? h('button', { class: 'btn sm', onclick: async () => { await run(() => nexo.applyCapeLib(acct.id, c.id), 'Cape applied'); } }, 'Use') : null,
-        h('button', { class: 'icon-btn', onclick: async () => { await run(() => nexo.removeCapeLib(c.id)); paint(); } }, icon('trash')))),
+      ...(capes || []).map(c => row({ img: c.cape, name: c.name,
+        use: acct && !microsoft && (() => run(() => nexo.applyCapeLib(acct.id, c.id), 'Cape applied')),
+        rename: n => nexo.renameCapeLib(c.id, n), remove: () => nexo.removeCapeLib(c.id) })),
       h('div', { class: 'row wrap' },
         btn('Add from file', 'plus', async () => { await run(() => nexo.addCapeLibFile('')); paint(); }),
-        btn('Add by username', 'user-plus', async () => { const n = await askText('Cape from username', '', '', 'Add'); if (n) { await run(() => nexo.addCapeName(n)); paint(); } })),
-      acct && !acct.offline ? h('div', {}, h('h4', {}, 'Microsoft account'),
-        h('div', { class: 'row wrap' },
-          btn('Upload skin to my account', 'upload', async () => { await run(() => nexo.msUpload(acct.id, 'classic'), 'Skin uploaded'); }),
-          btn('Reset to default skin', 'refresh', async () => { if (await confirmBox('Reset skin?', 'Your Minecraft account goes back to its default skin.', { okLabel: 'Reset' })) await run(() => nexo.msReset(acct.id), 'Skin reset'); }))) : null].filter(Boolean));
+        byName('Add by username', 'Cape from username', n => nexo.addCapeName(n)),
+        acct && !microsoft ? btn('Save my current cape', 'save', async () => { if (await run(() => nexo.addCapeAccount(acct.id), 'Cape saved')) paint(); }) : null)].filter(Boolean));
   };
-  showModal('Skin and cape library', [box], [], 'wide');
+  // Microsoft account: skin upload / reset and the capes the account owns (network, so painted separately)
+  async function paintMs() {
+    const st = await run(() => nexo.msSkin(acct.id));
+    const cape = async id => { if (await run(() => nexo.msCape(acct.id, id), id ? 'Cape changed' : 'Cape hidden')) paintMs(); };
+    msBox.replaceChildren(...[
+      h('h4', {}, 'Microsoft account'),
+      h('div', { class: 'row wrap' },
+        btn('Upload skin to my account', 'upload', async () => { if (await run(() => nexo.msUpload(acct.id, model.value))) { toast('Skin uploaded', 'ok'); paintMs(); } }),
+        btn('Reset to default skin', 'refresh', async () => { if (await confirmBox('Reset skin?', 'Your Minecraft account goes back to its default skin.', { okLabel: 'Reset' }) && await run(() => nexo.msReset(acct.id), 'Skin reset')) paintMs(); })),
+      st?.capes.length ? h('div', { class: 'row wrap' },
+        ...st.capes.map(c => btn(c.name, c.active ? 'check' : 'flag', () => cape(c.id), c.active ? '' : 'ghost')),
+        st.capes.some(c => c.active) ? btn('No cape', 'x', () => cape(null)) : null) : null].filter(Boolean));
+  }
+  showModal('Skin and cape library', microsoft ? [box, msBox] : [box], [], 'wide');
   paint();
+  if (microsoft) paintMs();
 }

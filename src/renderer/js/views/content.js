@@ -1,6 +1,7 @@
 import { $, h, icon, toast, errMsg, fmt, showReport, showModal } from '../ui.js';
 import { S, cur } from '../state.js';
 import { packOrder } from './worldtools.js';
+import { openGraph, openSuggestions, openWhy, previewUpdates } from './modtools.js';
 
 let upd = {};   // file -> update info for the current profile (mods)
 let updFor = '';
@@ -21,6 +22,8 @@ export function mount(root) {
     h('div', { class: 'list', id: 'mres' }),
     h('div', { class: 'card-head' }, h('h3', {}, icon('layers'), 'Installed'),
       h('div', { class: 'row' },
+        h('button', { class: 'btn ghost sm', id: 'graph', onclick: () => openGraph() }, icon('network'), 'Dependencies'),
+        h('button', { class: 'btn ghost sm', id: 'suggest', onclick: openSuggestions }, icon('sparkles'), 'Suggestions'),
         h('button', { class: 'btn ghost sm', id: 'order', hidden: true, onclick: () => packOrder(renderInstalled) }, 'Pack order'),
         h('button', { class: 'btn ghost sm', id: 'iris', hidden: true, onclick: installIris }, 'Install Iris (shader support)'),
         h('button', { class: 'btn ghost sm', id: 'chk', onclick: checkUpdates }, icon('circle-arrow-up'), 'Check updates'),
@@ -39,7 +42,9 @@ function setType(k) {
   renderInstalled(); search();
 }
 
-export function onShow() { renderInstalled(); if (!$('#mres').children.length) search(); }
+let shownFor = '', listSeq = 0, searchSeq = 0;
+const key = () => { const p = cur(); return `${p.id}|${p.mc}|${p.loader}|${S.ctype}`; };
+export function onShow() { renderInstalled(); if (shownFor !== key()) search(); }
 
 export async function renderInstalled() {
   if (!$('#t-content')?.classList.contains('on')) return;
@@ -48,10 +53,12 @@ export async function renderInstalled() {
   const type = S.ctype;
   $('#iris').hidden = type !== 'shader';
   $('#order').hidden = type !== 'resourcepack';
-  $('#chk').hidden = type !== 'mod';
+  for (const id of ['#chk', '#graph', '#suggest']) $(id).hidden = type !== 'mod';
   if (updFor !== p.id) { upd = {}; updFor = p.id; }
   renderUpdBar();
+  const seq = ++listSeq;
   const [items, meta] = await Promise.all([nexo.listContent(p.id, type), type === 'mod' ? nexo.getModMeta(p.id) : {}]);
+  if (seq !== listSeq) return;   // a newer render (other tab or profile) is on its way
   const pinned = m => !!meta[m.file.replace(/\.disabled$/, '')]?.pin;
   box.replaceChildren();
   if (!items.length) box.append(h('div', { class: 'empty' }, 'Nothing installed yet'));
@@ -61,6 +68,7 @@ export async function renderInstalled() {
       upd[m.file]?.outdated && upd[m.file].changelog ? h('button', { class: 'btn ghost sm', title: 'What changed', onclick: () => showModal(`${upd[m.file].title}: ${upd[m.file].current} -> ${upd[m.file].latest}`, [h('pre', { class: 'rep', style: 'white-space:pre-wrap' }, upd[m.file].changelog)]) }, icon('file-text')) : null,
       upd[m.file]?.outdated ? h('button', { class: 'btn sm', title: `${upd[m.file].current} -> ${upd[m.file].latest}`, onclick: e => updateOne(m.file, e.currentTarget) }, icon('circle-arrow-up'), `Update ${upd[m.file].latest}`) : null,
       type === 'mod' ? h('button', { class: 'icon-btn' + (pinned(m) ? ' on' : ''), title: pinned(m) ? 'Pinned: skipped by Update all (click to unpin)' : 'Pin: keep this version', onclick: async () => { await nexo.setModMeta(p.id, m.file, { pin: !pinned(m) }); renderInstalled(); } }, icon('star')) : null,
+      type === 'mod' ? h('button', { class: 'icon-btn', title: 'Why is this installed?', onclick: () => openWhy(m.file) }, icon('info')) : null,
       type === 'mod' ? h('button', { class: 'btn ghost sm', onclick: async () => { await nexo.toggleMod(p.id, m.file); renderInstalled(); } }, m.enabled ? 'Disable' : 'Enable') : null,
       h('button', { class: 'icon-btn', title: 'Remove', onclick: async () => { await nexo.removeContent(p.id, type, m.file); renderInstalled(); search(); } }, icon('trash'))));
 }
@@ -70,10 +78,12 @@ function markDone(btn) { btn.textContent = 'Installed'; btn.disabled = true; btn
 let moreAt = 0;
 async function search(more = false) {
   const p = cur(); const box = $('#mres');
+  const seq = ++searchSeq; shownFor = key();
   if (more !== true) { moreAt = 0; box.replaceChildren(...[1, 2, 3].map(() => h('div', { class: 'skel' }))); }
   else box.querySelector('.more')?.remove();
   try {
     const hits = await nexo.searchContent($('#msq').value.trim(), S.ctype, p.id, moreAt);
+    if (seq !== searchSeq) return;
     if (more !== true) box.replaceChildren();
     moreAt += hits.length;
     if (!hits.length && !moreAt) box.append(h('div', { class: 'empty' }, `Nothing found for ${p.mc}`));
@@ -88,7 +98,7 @@ async function search(more = false) {
         h('div', { class: 't' }, h('b', {}, m.title), h('small', {}, `${m.author} - ${fmt(m.downloads)} downloads`), h('small', {}, m.description)), btn));
     }
     if (hits.length >= 20) box.append(h('button', { class: 'btn ghost more', onclick: () => search(true) }, 'Load more'));
-  } catch (e) { box.replaceChildren(h('div', { class: 'empty' }, errMsg(e))); }
+  } catch (e) { if (seq === searchSeq) { shownFor = ''; box.replaceChildren(h('div', { class: 'empty' }, errMsg(e))); } }
 }
 
 async function installIris() {
@@ -169,7 +179,9 @@ function renderUpdBar() {
     h('small', { class: 'muted' }, `${items.length} checked` + (upd.__unknown ? ` - ${upd.__unknown} not on Modrinth (can't be checked)` : '')),
     h('button', { class: 'btn ghost sm', title: 'Mod snapshots are saved automatically before updates', onclick: openSnapshots }, icon('history'), 'Restore mods'),
     out.length ? h('button', { class: 'btn sm', onclick: async e => {
-      const b = e.currentTarget; b.disabled = true;
+      const b = e.currentTarget;
+      if (!await previewUpdates(out)) return;
+      b.disabled = true;
       try { const n = await nexo.updateOutdated(cur().id); toast(`Updated ${n} mod${n === 1 ? '' : 's'}`, 'ok'); upd = {}; renderInstalled(); }
       catch (err) { toast(errMsg(err), 'err'); b.disabled = false; }
     } }, icon('cloud-download'), `Update ${out.length}`) : null));
@@ -194,7 +206,7 @@ async function updateOne(file, btn) {
 export async function renderPanel() {
   const host = $('#cpanel'); const p = cur(); if (!host || !p) return;
   const box = document.createDocumentFragment();
-  const done = () => host.replaceChildren(box);
+  const want = key(), done = () => { if (want === key()) host.replaceChildren(box); };
   if (S.ctype === 'mod') {
     if (!['fabric', 'quilt'].includes(p.loader)) return done();
     let cols = []; try { cols = await nexo.collections(); } catch { return done(); }

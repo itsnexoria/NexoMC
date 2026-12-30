@@ -1,6 +1,7 @@
 import { $, h, icon, toast, errMsg, dur, showModal, spark } from '../ui.js';
 import { tr, code } from '../i18n.js';
 import { S, hooks, cur, persist } from '../state.js';
+import { openEditor, openStatus, openLocal } from './servers.js';
 
 const stat = (label, id, ic) => h('div', { class: 'stat' }, icon(ic), h('div', {}, h('small', {}, label), h('b', { id })));
 
@@ -36,7 +37,11 @@ export function mount(root) {
 
     h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', {}, icon('server'), 'Servers'),
-        h('button', { class: 'btn ghost sm', onclick: () => renderServers(true) }, icon('refresh'), 'Refresh pings')),
+        h('div', { class: 'row tight wrap' },
+          h('button', { class: 'btn ghost sm', onclick: openStatus }, icon('activity'), 'Status'),
+          h('button', { class: 'btn ghost sm', onclick: openEditor }, icon('file-text'), 'Game list'),
+          h('button', { class: 'btn ghost sm', onclick: openLocal }, icon('hard-drive'), 'Local server'),
+          h('button', { class: 'btn ghost sm', onclick: () => renderServers(true) }, icon('refresh'), 'Refresh pings'))),
       h('div', { class: 'list', id: 'slist' }),
       h('div', { class: 'row' },
         h('input', { class: 'input', id: 'sname', placeholder: 'Name' }),
@@ -45,7 +50,7 @@ export function mount(root) {
 
     h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', {}, icon('users'), 'Friends'),
-        h('button', { class: 'btn ghost sm', onclick: renderFriends }, icon('refresh'), 'Refresh')),
+        h('button', { class: 'btn ghost sm', onclick: () => renderFriends(true) }, icon('refresh'), 'Refresh')),
       h('div', { class: 'list', id: 'friends' }),
       h('div', { class: 'row' },
         h('input', { class: 'input', id: 'fname', placeholder: 'Friend username', maxlength: 16, onkeydown: e => e.key === 'Enter' && addFriend() }),
@@ -122,12 +127,15 @@ function sessionClock(on) {
 const pingCache = new Map();
 async function pingOne(s, dot, info, extra, force) {
   const hit = pingCache.get(s.address);
-  let r = hit && Date.now() - hit.t < 30000 && !force ? hit.r : null;
-  if (!r) {
+  let e = hit && Date.now() - hit.t < 30000 && !force ? hit : null;
+  if (!e) {
     info.textContent = 'pinging...';
-    r = await nexo.ping(s.address);
-    pingCache.set(s.address, { t: Date.now(), r });
+    // cache the promise so re-renders during a slow ping don't start more of them
+    e = { t: Date.now(), p: nexo.ping(s.address) };
+    pingCache.set(s.address, e);
+    e.p.then(x => { e.r = x; }, () => pingCache.delete(s.address));
   }
+  const r = await e.p;
   dot.className = 'dot ' + (r.online ? 'on' : 'no');
   info.textContent = r.online ? `${r.ms} ms - ${r.players ?? '?'}/${r.max ?? '?'} players - ${r.version || ''}` : 'offline';
   extra.replaceChildren();
@@ -158,9 +166,11 @@ function renderServers(force) {
   }
 }
 
-async function renderFriends() {
+let friendHit = null;   // { t, p } - this pings servers, so not on every re-render
+async function renderFriends(force) {
   const box = $('#friends'); if (!box) return;
-  let list = []; try { list = await nexo.friendStatus(); } catch { /* offline */ }
+  if (force || !friendHit || Date.now() - friendHit.t > 30000) friendHit = { t: Date.now(), p: nexo.friendStatus() };
+  let list = []; try { list = await friendHit.p; } catch { /* offline */ }
   if (!Array.isArray(list)) list = [];
   box.replaceChildren();
   if (!list.length) return box.append(h('div', { class: 'empty' }, 'No friends yet'));
@@ -168,12 +178,12 @@ async function renderFriends() {
     box.append(h('div', { class: 'item' }, h('div', { class: 'dot ' + (f.online ? 'on' : 'no') }),
       h('div', { class: 't' }, h('b', {}, f.name), h('small', {}, f.online ? `online on ${f.server}` : 'not seen online')),
       f.online ? h('button', { class: 'btn sm', onclick: () => { cur().server = f.server; persist(); play(); } }, 'Join') : '',
-      h('button', { class: 'icon-btn', title: 'Remove', onclick: async () => { await nexo.removeFriend(f.name); renderFriends(); } }, icon('trash'))));
+      h('button', { class: 'icon-btn', title: 'Remove', onclick: async () => { await nexo.removeFriend(f.name); renderFriends(true); } }, icon('trash'))));
   }
 }
 async function addFriend() {
   const i = $('#fname');
-  try { await nexo.addFriend(i.value); i.value = ''; renderFriends(); } catch (e) { toast(errMsg(e), 'err'); }
+  try { await nexo.addFriend(i.value); i.value = ''; renderFriends(true); } catch (e) { toast(errMsg(e), 'err'); }
 }
 
 function askName(s) {

@@ -9,6 +9,8 @@ const META = {
 };
 const forgeDir = path.join(RUNTIME, 'loaders');
 
+const byVersion = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+
 // Works out which loader build to use. `pref` is an exact version, or empty for the best one.
 async function resolveLoader(mc, loader, pref) {
   if (!/^[\w.+-]{1,64}$/.test(String(mc)) || /^\.+$/.test(mc)) throw new Error('Invalid Minecraft version');
@@ -46,7 +48,7 @@ async function installLoader(p, log) {
       }
       return { forge: jar };
     } catch (e) {
-      const cached = fs.existsSync(forgeDir) && fs.readdirSync(forgeDir).filter(f => f.startsWith(`forge-${mc}-`)).pop();
+      const cached = fs.existsSync(forgeDir) && fs.readdirSync(forgeDir).filter(f => f.startsWith(`forge-${mc}-`)).sort(byVersion).pop();
       if (cached) return { forge: path.join(forgeDir, cached) };
       throw e;
     }
@@ -66,7 +68,7 @@ async function installLoader(p, log) {
     if (!ok) writeJSON(f, await getJSON(`${base}/${mc}/${version}/profile/json`));
     return { custom: id };
   } catch (e) {
-    const cached = fs.existsSync(vdir) && fs.readdirSync(vdir).filter(d => d.startsWith(`${loader}-loader-`) && d.endsWith(`-${mc}`)).pop();
+    const cached = fs.existsSync(vdir) && fs.readdirSync(vdir).filter(d => d.startsWith(`${loader}-loader-`) && d.endsWith(`-${mc}`)).sort(byVersion).pop();
     if (cached) return { custom: cached };
     throw e;
   }

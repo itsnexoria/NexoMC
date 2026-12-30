@@ -16,9 +16,11 @@ import * as consoleView from './views/console.js';
 import { initLang, translateStatic, tr } from './i18n.js';
 import { openSkin } from './skin.js';
 import { maybeStartWizard } from './wizard.js';
+import * as stats from './views/stats.js';
+import { initA11y } from './a11y.js';
 
 const TABS = [
-  ['play', 'Play', 'home'], ['content', 'Content', 'puzzle'], ['packs', 'Modpacks', 'box'], ['library', 'Library', 'image'], ['import', 'Import', 'download'], ['settings', 'Settings', 'sliders'],
+  ['play', 'Play', 'home'], ['content', 'Content', 'puzzle'], ['packs', 'Modpacks', 'box'], ['library', 'Library', 'image'], ['stats', 'Stats', 'bar-chart'], ['import', 'Import', 'download'], ['settings', 'Settings', 'sliders'],
   ['launcher', 'Launcher', 'rocket'], ['console', 'Console', 'terminal']
 ];
 
@@ -29,7 +31,11 @@ hooks.settings = settings.render;
 hooks.all = () => {
   if (S.settings.lastProfile !== S.cur) nexo.saveSettings({ ...S.settings, lastProfile: S.cur }).then(v => { S.settings = v; });
   sidebar.render(); play.render(); settings.render(); launcher.render(); content.renderInstalled();
+  // the open tab may still show the previous profile
+  if (shown !== S.cur) { shown = S.cur; VIEWS[$('.tab.on').id.slice(2)]?.onShow(); }
 };
+let shown = null;
+const VIEWS = { content, packs, library, stats, import: importer };
 
 function mountTabs() {
   const nav = $('#tabs');
@@ -44,21 +50,25 @@ function show(id) {
   head.hidden = id === 'play';
   head.textContent = tr(TABS.find(t => t[0] === id)[1]);
   motion.enter($('#t-' + id));
-  if (id === 'content') content.onShow();
-  if (id === 'packs') packs.onShow();
-  if (id === 'library') library.onShow();
-  if (id === 'import') importer.onShow();
+  (id === 'launcher' ? launcher : VIEWS[id])?.onShow();
 }
+
+const boot = (pct, msg) => { const s = $('#splash'); if (s) { s.style.setProperty('--p', pct + '%'); $('#splashmsg').textContent = tr(msg); } };
+addEventListener('unhandledrejection', e => { e.preventDefault(); toast(errMsg(e.reason), 'err'); });
 
 (async () => {
  try {
+  boot(20, 'Loading your profiles');
   [S.profiles, S.acct, S.sys, S.settings, S.stats] = await Promise.all([
     nexo.getProfiles(), nexo.accounts(), nexo.sysInfo(), nexo.getSettings(), nexo.getStats()
   ]);
   S.cur = (S.profiles.find(p => p.id === S.settings.lastProfile) || S.profiles[0]).id;
+  shown = S.cur;
   applyAccent();
+  boot(55, 'Applying your theme');
   await initLang(S.settings.lang || 'en');
   translateStatic();
+  boot(75, 'Building the launcher');
 
   mountTabs();
   sidebar.mount();
@@ -68,6 +78,8 @@ function show(id) {
   packs.mount($('#t-packs'));
   library.mount($('#t-library'));
   consoleView.mount($('#t-console'));
+  stats.mount($('#t-stats'));
+  initA11y();
   play.bindEvents();
   hooks.all();
   motion.mount();
@@ -82,10 +94,13 @@ function show(id) {
 
   nexo.versions().then(v => { S.versions = v; settings.render(); });
   maybeStartWizard();
+  boot(100, 'Ready');
  } catch (e) {
   toast('Startup error: ' + errMsg(e), 'err');
  } finally {
-  const sp = $('#splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 700); }
+  const sp = $('#splash');
+  // let the blocks finish landing even when startup is instant
+  if (sp) setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, Math.max(150, 1100 - performance.now()));
  }
 })();
 
@@ -104,5 +119,5 @@ addEventListener('keydown', e => {
   if (!e.ctrlKey) return;
   if (e.key === 'k') { e.preventDefault(); openPalette(actions()); }
   else if (e.key === 'Enter') { e.preventDefault(); play.play(); }
-  else if (/^[1-8]$/.test(e.key)) show(TABS[+e.key - 1][0]);
+  else if (/^[1-9]$/.test(e.key)) show(TABS[+e.key - 1][0]);
 });

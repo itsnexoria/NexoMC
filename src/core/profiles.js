@@ -106,6 +106,10 @@ module.exports = { sanitizeForExport, safeJvmArgs, newProfile, loadProfiles, sav
 function deleteProfile(id, withFiles) {
   if (!/^[\w-]+$/.test(id)) throw new Error('bad profile id');
   let list = loadProfiles().filter(p => p.id !== id);
+  if (withFiles) {
+    if (require('./launch').isRunning()) throw new Error('Close Minecraft before deleting game files');
+    if (require('./localserver').serverStatus(id).state !== 'stopped') throw new Error('Stop the local server first');
+  }
   if (withFiles) { fs.rmSync(instDir(id), { recursive: true, force: true }); fs.rmSync(path.join(require('./paths').DATA, 'servers', id), { recursive: true, force: true }); }
   if (!list.length) list = [newProfile()];
   writeJSON(file('profiles.json'), list);

@@ -36,16 +36,21 @@ async function restoreBackup(pid, file) {
   await require('./util').assertSafeArchive(f);
   const world = listBackups(pid).find(b => b.file === file)?.world;
   const saves = path.join(instDir(pid), 'saves');
-  if (world && fs.existsSync(path.join(saves, world))) {
-    await backupWorld(pid, world);
-    fs.rmSync(path.join(saves, world), { recursive: true, force: true });
-  }
   fs.mkdirSync(saves, { recursive: true });
-  await new Promise((res, rej) => {
-    const t = spawn('tar', ['-xzf', path.basename(f), '-C', saves], { cwd: dirOf(pid) });
-    t.on('error', rej);
-    t.on('close', c => (c === 0 ? res() : rej(new Error('Restore failed'))));
-  });
+  if (world && fs.existsSync(path.join(saves, world))) await backupWorld(pid, world);
+  // extract beside the worlds first: a failed restore must not cost the current copy
+  const tmp = fs.mkdtempSync(path.join(saves, '.restore-'));
+  try {
+    await new Promise((res, rej) => {
+      const t = spawn('tar', ['-xzf', path.basename(f), '-C', tmp], { cwd: dirOf(pid) });
+      t.on('error', rej);
+      t.on('close', c => (c === 0 ? res() : rej(new Error('Restore failed'))));
+    });
+    for (const n of fs.readdirSync(tmp)) {
+      fs.rmSync(path.join(saves, n), { recursive: true, force: true });
+      fs.renameSync(path.join(tmp, n), path.join(saves, n));
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   return world;
 }
 

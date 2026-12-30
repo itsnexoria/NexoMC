@@ -6,7 +6,12 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="splash"><img src="assets/logo.jpg" alt=""><div class="bar ind"><i></i></div></div>
+<div id="splash" role="status">
+  <div class="vn" aria-hidden="true"><i style="--x:0;--y:4;--d:0"></i><i style="--x:4;--y:4;--d:1"></i><i style="--x:0;--y:3;--d:2"></i><i class="g" style="--x:3;--y:3;--d:3"></i><i style="--x:4;--y:3;--d:4"></i><i style="--x:0;--y:2;--d:5"></i><i class="g" style="--x:2;--y:2;--d:6"></i><i style="--x:4;--y:2;--d:7"></i><i style="--x:0;--y:1;--d:8"></i><i class="g" style="--x:1;--y:1;--d:9"></i><i style="--x:4;--y:1;--d:10"></i><i class="g" style="--x:0;--y:0;--d:11"></i><i class="g" style="--x:4;--y:0;--d:12"></i></div>
+  <b>NexoMC</b>
+  <div class="load" aria-hidden="true"><i></i></div>
+  <small id="splashmsg">Starting</small>
+</div>
 <canvas id="fx"></canvas>
 <header class="titlebar"><div class="tb-title"><img src="assets/icon.png" alt=""><span>NexoMC</span></div><div class="tb-hint"><kbd>Ctrl</kbd><kbd>K</kbd> command palette</div><div class="tb-btns"><button id="wmin" title="Minimize"></button><button id="wmax" title="Maximize"></button><button id="wclose" title="Close"></button></div></header>
 <div class="app">
@@ -40,6 +45,7 @@
     <section class="tab" id="t-content"></section>
     <section class="tab" id="t-packs"></section>
     <section class="tab" id="t-library"></section>
+    <section class="tab" id="t-stats"></section>
     <section class="tab" id="t-import"></section>
     <section class="tab" id="t-settings"></section>
     <section class="tab" id="t-launcher"></section>

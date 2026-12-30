@@ -71,24 +71,41 @@ async function fetchBuf(url) {
   return Buffer.from(await r.arrayBuffer());
 }
 
-// Copies the skin (and cape, if any) of a real Minecraft account by username.
-async function fetchByName(id, name) {
+// Downloads the skin (and cape, if any) of a real Minecraft account by username.
+async function lookupSkin(name) {
   name = String(name || '').trim();
   if (!/^\w{3,16}$/.test(name)) throw new Error('Enter a valid Minecraft username');
-  const r = await fetch(`https://api.mojang.com/users/profiles/minecraft/${name}`, { headers: UA, signal: AbortSignal.timeout(15000) });
+  const get = u => fetch(u, { headers: UA, signal: AbortSignal.timeout(15000) });
+  const r = await get(`https://api.mojang.com/users/profiles/minecraft/${name}`);
   if (r.status === 404 || r.status === 204) throw new Error(`No Minecraft account called ${name}`);
   if (!r.ok) throw new Error('Mojang lookup failed: ' + r.status);
-  const uuid = (await r.json()).id;
-  const prof = await (await fetch(`https://sessionserver.mojang.com/session/minecraft/profile/${uuid}`, { headers: UA, signal: AbortSignal.timeout(15000) })).json();
+  const user = await r.json();
+  const pr = await get(`https://sessionserver.mojang.com/session/minecraft/profile/${user.id}`);
+  if (!pr.ok) throw new Error('Mojang lookup failed: ' + pr.status);
+  const prof = await pr.json();
   const tex = JSON.parse(Buffer.from(prof.properties.find(p => p.name === 'textures').value, 'base64').toString()).textures || {};
   if (!tex.SKIN) throw new Error('That account has no custom skin');
   const host = u => { const x = new URL(u); if (x.protocol !== 'http:' && x.protocol !== 'https:' || !/(^|\.)minecraft\.net$/.test(x.hostname)) throw new Error('Unexpected texture host'); return u.replace(/^http:/, 'https:'); };
-  const sb = await fetchBuf(host(tex.SKIN.url));
-  checkSkin(sb);
+  const skin = await fetchBuf(host(tex.SKIN.url));
+  checkSkin(skin);
+  let cape = null;
+  if (tex.CAPE) { try { cape = await fetchBuf(host(tex.CAPE.url)); checkCape(cape); } catch { cape = null; } }
+  return { name: user.name || name, model: tex.SKIN.metadata?.model === 'slim' ? 'slim' : 'classic', skin, cape };
+}
+
+function setCapeBuf(id, buf) {
+  checkCape(buf);
   fs.mkdirSync(DIR, { recursive: true });
-  fs.writeFileSync(skinF(id), sb);
-  save(id, { model: tex.SKIN.metadata?.model === 'slim' ? 'slim' : 'classic' });
-  if (tex.CAPE) { try { const cb = await fetchBuf(host(tex.CAPE.url)); checkCape(cb); fs.writeFileSync(capeF(id), cb); } catch { /* cape optional */ } }
+  fs.writeFileSync(capeF(id), buf);
+  return getSkin(id);
+}
+
+async function fetchByName(id, name) {
+  const r = await lookupSkin(name);
+  fs.mkdirSync(DIR, { recursive: true });
+  fs.writeFileSync(skinF(id), r.skin);
+  save(id, { model: r.model });
+  if (r.cape) fs.writeFileSync(capeF(id), r.cape);
   return getSkin(id);
 }
 
@@ -136,4 +153,4 @@ async function ensureSkinMod(p, log) {
   try { return await require('./content').installContent('customskinloader', 'mod', p, log); } catch (e) { log('skin loader: ' + e.message); return false; }
 }
 
-module.exports = { skinPath: skinF, capePath: capeF, getSkin, setSkinFile, setCapeFile, setModel, clearSkin, fetchByName, applySkin, ensureSkinMod };
+module.exports = { skinPath: skinF, capePath: capeF, getSkin, setSkinFile, setCapeFile, setModel, clearSkin, fetchByName, applySkin, ensureSkinMod, checkSkin, checkCape, lookupSkin, setCapeBuf };

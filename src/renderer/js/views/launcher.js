@@ -8,6 +8,8 @@ const THEMES = [['Crimson', '#ff2d3d', '#ff7a45'], ['Ember', '#ff7a45', '#ffc933
   ['Sunset', '#ff5e62', '#ff9966'], ['Lime', '#b6ff3d', '#2ee59d'], ['Mono', '#e8e8f0', '#9a9aaa']];
 const MODES = [['dark', 'Dark', 'moon'], ['light', 'Light', 'sun'], ['auto', 'System', 'monitor']];
 
+export const onShow = () => renderStorage();   // walking the folders is slow: only while visible
+
 export function render() {
   const root = $('#t-launcher'); root.replaceChildren();
   const set = async (k, v) => { S.settings = await nexo.saveSettings({ ...S.settings, [k]: v }); applyAccent(); };
@@ -25,6 +27,7 @@ export function render() {
       toggle('Animated ember background', S.settings.effects !== false, v => set('effects', v)),
       toggle('Minimize launcher while the game runs', S.settings.minimizeOnLaunch, v => set('minimizeOnLaunch', v)),
       toggle('Offline mode (use cached data only)', S.settings.offlineMode, v => set('offlineMode', v), 'Mod lists, versions and news come from the last time they were loaded. Downloads still need internet'),
+      toggle('Monitor my servers', S.settings.serverMonitor !== false, v => set('serverMonitor', v), 'Pings saved servers every 5 minutes for the status charts'),
       toggle('Keep running in the system tray when closed', S.settings.closeToTray, v => set('closeToTray', v), 'Right-click the tray icon to quick-launch any profile'),
       toggle('Check for launcher updates automatically', S.settings.autoUpdate !== false, v => set('autoUpdate', v), 'Installed builds only. Updates install when you quit.'),
       toggle('Show snapshots in the version list', S.settings.snapshots, async v => {
@@ -52,14 +55,14 @@ export function render() {
       h('small', { class: 'muted' }, 'Create a free application at discord.com/developers, copy its Application ID here. Upload an image named "logo" under Rich Presence > Art Assets to show the icon.')),
 
     h('div', { class: 'card' }, h('h3', {}, icon('keyboard'), 'Keyboard shortcuts'),
-      h('p', { class: 'muted' }, 'Ctrl+K command palette - Ctrl+Enter play / stop - Ctrl+1..8 switch tabs')),
+      h('p', { class: 'muted' }, 'Ctrl+K command palette - Ctrl+Enter play / stop - Ctrl+1..9 switch tabs')),
 
     h('div', { class: 'card' }, h('h3', {}, icon('info'), 'About'),
       h('button', { class: 'btn ghost sm', onclick: openWizard }, icon('rocket'), 'Run setup again'),
-      h('p', { class: 'muted' }, 'NexoMC 0.17.1'),
+      h('p', { class: 'muted' }, `NexoMC ${S.sys.version}`),
       h('p', { class: 'muted' }, `Data folder: ${S.sys.root}`),
       h('p', { class: 'muted' }, `${S.sys.cpus} CPU threads - ${S.sys.totalGB} GB RAM`)));
-  renderStorage();
+  if ($('#t-launcher').classList.contains('on')) renderStorage();
 }
 const mb = n => n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB';
 async function renderStorage() {

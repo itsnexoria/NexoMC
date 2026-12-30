@@ -99,6 +99,14 @@ function serverHistory(addr, hours = 24) {
 }
 const monitoredServers = () => Object.keys(readJSON(file('serverhist.json'), {}));
 
+// Pings every server saved in any profile so the status charts fill up on their own.
+async function monitorServers() {
+  if (!require('./settings').getSettings().serverMonitor) return 0;
+  const addrs = [...new Set(require('./profiles').loadProfiles().flatMap(p => [...(p.servers || []).map(s => s.address), p.server]).filter(Boolean))].slice(0, 20);
+  await Promise.all(addrs.map(a => pingServer(a).catch(() => null)));
+  return addrs.length;
+}
+
 // ---- servers.dat (the in-game server list) ----
 const nbt = require('./nbt');
 const fs = require('fs');
@@ -133,4 +141,4 @@ function writeServerDat(pid, rows) {
   return listServerDat(pid);
 }
 
-module.exports = { pingServer, serverHistory, monitoredServers, listServerDat, writeServerDat };
+module.exports = { pingServer, serverHistory, monitoredServers, monitorServers, listServerDat, writeServerDat };

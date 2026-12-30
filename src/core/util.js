@@ -64,8 +64,10 @@ async function download(url, dest, onPct, hash, maxBytes = MAX_DOWNLOAD) {
   const total = +r.headers.get('content-length') || 0;
   if (total > maxBytes) { try { await r.body.cancel(); } catch { /* ignore */ } throw new Error(`download too large (${total} bytes)`); }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const tmp = dest + '.part';
+  const tmp = `${dest}.${crypto.randomBytes(4).toString('hex')}.part`;
   const ws = fs.createWriteStream(tmp);
+  let werr = null;
+  ws.on('error', e => { werr = e; });   // without a listener a disk error crashes the main process
   const hs = hash && hash.hex ? crypto.createHash(hash.alg) : null;
   let got = 0;
   let stall;
@@ -75,11 +77,13 @@ async function download(url, dest, onPct, hash, maxBytes = MAX_DOWNLOAD) {
     for await (const chunk of r.body) {
       arm();
       if (hs) hs.update(chunk);
+      if (werr) throw werr;
       if (!ws.write(chunk)) await once(ws, 'drain');
       got += chunk.length;
       if (got > maxBytes) throw new Error('download too large');
       if (onPct && total) onPct(got / total);
     }
+    if (werr) throw werr;
     ws.end();
     await once(ws, 'finish');
     if (total && got !== total) throw new Error(`incomplete download (${got}/${total} bytes)`);

@@ -64,7 +64,7 @@ function whyInstalled(pid, id) {
     chains: chains.map(c => c.map(x => byId.get(x)?.name || x)),
     standalone: direct.length === 0,
     summary: direct.length
-      ? `${direct.length} mod${direct.length === 1 ? '' : 's'} need it${roots.length ? `; it ends up in your pack because of ${roots.slice(0, 3).map(r => r.name).join(', ')}${roots.length > 3 ? '...' : ''}` : ''}. Removing it would break them.`
+      ? `${direct.length} mod${direct.length === 1 ? ' needs' : 's need'} it${roots.length ? `; it ends up in your pack because of ${roots.slice(0, 3).map(r => r.name).join(', ')}${roots.length > 3 ? '...' : ''}` : ''}. Removing it would break them.`
       : `Nothing else needs it - it is here because you installed it${tracked ? ' (tracked by NexoMC)' : ''}. Safe to remove if you do not want it.`
   };
 }

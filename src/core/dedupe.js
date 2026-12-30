@@ -60,7 +60,7 @@ function plan(destDir, src, name) {
   let existing = [];
   try { existing = fs.readdirSync(destDir); } catch { return { action: 'add' }; }
   const isJar = /\.jar$/.test(name);
-  const same = existing.filter(f => (isJar ? /\.jar(\.disabled)?$/ : /\.zip$|^[^.]+$/.test(f)) && !isDir(path.join(destDir, f)));
+  const same = existing.filter(f => (isJar ? /\.jar(\.disabled)?$/ : /\.zip$|^[^.]+$/).test(f) && !isDir(path.join(destDir, f)));
   const h = isDir(src) ? null : sha1(src);
   const sz = h ? fs.statSync(src).size : 0;
   if (h) for (const f of same) if (fs.statSync(path.join(destDir, f)).size === sz && sha1(path.join(destDir, f)) === h) return { action: 'skip', old: f, reason: `duplicate of ${f}` };

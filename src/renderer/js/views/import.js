@@ -17,8 +17,8 @@ async function load(dir) {
 }
 
 async function render() {
-  const root = $('#t-import'); root.replaceChildren();
   const found = await nexo.detectImport();
+  const root = $('#t-import'); root.replaceChildren();
 
   root.append(h('div', { class: 'card' },
     h('div', { class: 'card-head' }, h('h3', {}, icon('download'), 'Import from TLauncher / .minecraft'),

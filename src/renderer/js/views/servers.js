@@ -31,7 +31,7 @@ export async function openEditor() {
   paint();
   const save = async () => {
     const clean = rows.filter(r => r.address.trim());
-    try { rows = (await nexo.saveServerDat(p.id, clean)).map(({ name, address }) => ({ name, address })); paint(); toast(`Saved ${rows.length} server${rows.length === 1 ? '' : 's'} to servers.dat (backup: servers.dat.bak)`, 'ok'); }
+    try { rows = (await nexo.saveServerDat(p.id, clean)).map(({ name, address }) => ({ name, address })); paint(); toast(`Saved ${rows.length} server${rows.length === 1 ? '' : 's'} to servers.dat (backup: servers.dat_old)`, 'ok'); }
     catch (e) { toast(errMsg(e), 'err'); }
   };
   showModal('Game server list (servers.dat)', [
@@ -132,7 +132,7 @@ export async function openLocal() {
   const paint = () => {
     const live = up(st), pr = st.props, kindSel = h('select', { class: 'input sm' }, ...['vanilla', 'fabric', 'paper'].map(k => h('option', { value: k, selected: k === st.kind || null }, k[0].toUpperCase() + k.slice(1))));
     const prog = h('small', { class: 'muted' });
-    mine.prog = d => { if (alive() && d.id === p.id) prog.textContent = `${d.m}${d.p >= 0 ? ' ' + Math.round(d.p * 100) + '%' : ''}`; };
+    mine.prog = d => { if (alive() && d.id === p.id) prog.textContent = `${d.label}${d.pct >= 0 ? ' ' + Math.round(d.pct * 100) + '%' : ''}`; };
     lsHandlers.prog.clear(); lsHandlers.prog.add(mine.prog);
     const field = (k, label, type = 'text', extra = {}) => h('label', { class: 'fld' }, h('small', {}, label), type === 'select'
       ? h('select', { class: 'input sm', disabled: live || null, onchange: e => { pr[k] = e.target.value; } }, ...extra.opts.map(o => h('option', { value: o, selected: String(pr[k] ?? extra.def) === o || null }, o)))
@@ -142,7 +142,7 @@ export async function openLocal() {
       field('gamemode', 'Game mode', 'select', { opts: ['survival', 'creative', 'adventure', 'spectator'], def: 'survival' }), field('difficulty', 'Difficulty', 'select', { opts: ['peaceful', 'easy', 'normal', 'hard'], def: 'easy' }),
       field('onlineMode', 'Online mode', 'select', { opts: ['true', 'false'], def: 'true' }));
     const worldSel = h('select', { class: 'input sm' }, ...st.worlds.map(w => h('option', { value: w }, w)));
-    body.replaceChildren(
+    body.replaceChildren(...[
       h('div', { class: 'row', style: 'gap:8px;align-items:center' }, h('span', { class: 'chip ' + (st.state === 'running' ? 'ok' : '') }, st.state), st.installed ? h('small', { class: 'muted' }, `${st.kind} ${st.serverMc}`) : h('small', { class: 'muted' }, `Minecraft ${st.mc}`), prog),
       !st.installed
         ? h('div', { class: 'row', style: 'gap:8px;margin:10px 0' }, kindSel, h('button', { class: 'btn', onclick: () => run(() => nexo.lsrvInstall(p.id, kindSel.value), 'Server installed') }, icon('download'), 'Install server'),
@@ -164,7 +164,7 @@ export async function openLocal() {
       st.installed ? propsBox : null,
       st.installed && !live && st.worlds.length ? h('div', { class: 'row', style: 'gap:8px;margin:8px 0;align-items:center' }, h('small', { class: 'muted' }, 'Use a world from this profile'), worldSel,
         h('button', { class: 'btn ghost sm', onclick: async () => { if (!st.hasWorld || await confirmBox('Replace server world', 'The current server world is kept as "world.old".', { okLabel: 'Import', danger: false })) run(() => nexo.lsrvWorld(p.id, worldSel.value), 'World copied'); } }, 'Import')) : null,
-      st.installed ? h('div', {}, con, h('input', { class: 'input sm', placeholder: live ? 'Type a command and press Enter' : 'Start the server to send commands', disabled: !live || null, onkeydown: async e => { if (e.key !== 'Enter' || !e.target.value.trim()) return; const v = e.target.value; e.target.value = ''; try { addLine('> ' + v); await nexo.lsrvCmd(p.id, v); } catch (er) { toast(errMsg(er), 'err'); } } })) : null);
+      st.installed ? h('div', {}, con, h('input', { class: 'input sm', placeholder: live ? 'Type a command and press Enter' : 'Start the server to send commands', disabled: !live || null, onkeydown: async e => { if (e.key !== 'Enter' || !e.target.value.trim()) return; const v = e.target.value; e.target.value = ''; try { addLine('> ' + v); await nexo.lsrvCmd(p.id, v); } catch (er) { toast(errMsg(er), 'err'); } } })) : null].filter(Boolean));
   };
   paint();
   nexo.lsrvLog(p.id).then(ls => { con.textContent = ls.join('\n') + (ls.length ? '\n' : ''); con.scrollTop = con.scrollHeight; }).catch(() => {});

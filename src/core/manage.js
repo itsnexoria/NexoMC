@@ -28,17 +28,21 @@ async function storageInfo() {
   for (const m of Object.keys(need)) if (!javas.some(j => j.major === +m)) javas.push({ major: +m, size: 0, usedBy: need[m], ready: false });
   const versions = await Promise.all(ls(path.join(ROOT, 'versions')).map(async id => ({
     id, size: await size(path.join(ROOT, 'versions', id)),
-    usedBy: profiles.filter(p => id === p.mc || id.includes(p.mc)).map(p => p.name)
+    usedBy: profiles.filter(p => id === p.mc || id.endsWith('-' + p.mc)).map(p => p.name)
   })));
   versions.sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
   return { javas, versions };
 }
 
+const idle = () => { if (require('./launch').isRunning()) throw new Error('Close Minecraft first'); };
+
 function removeJava(major) {
+  idle();
   if (!Number.isInteger(+major)) throw new Error('bad version');
   fs.rmSync(path.join(RUNTIME, `java-${+major}`), { recursive: true, force: true });
 }
 function removeVersion(id) {
+  idle();
   if (!/^[\w.+-]+$/.test(id) || /^\.+$/.test(id)) throw new Error('bad version');
   fs.rmSync(path.join(ROOT, 'versions', id), { recursive: true, force: true });
 }

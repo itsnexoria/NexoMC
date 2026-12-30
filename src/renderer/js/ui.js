@@ -91,6 +91,7 @@ export function showModal(title, nodes, actions = [], cls = '') {
         ...actions.map(a => h('button', { class: 'btn ghost', onclick: a.run }, a.label)),
         h('button', { class: 'btn', onclick: close }, 'Close'))));
   document.body.append(ov);
+  return close;
 }
 
 // Tiny inline line chart. values: numbers (null = gap). Returns an <svg>.

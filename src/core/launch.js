@@ -26,7 +26,7 @@ function jvmFlags(p, major, t) {
   const g1 = ['-XX:+UseG1GC', '-XX:MaxGCPauseMillis=130', '-XX:+ParallelRefProcEnabled', '-XX:G1NewSizePercent=30',
     '-XX:G1MaxNewSizePercent=40', '-XX:G1HeapRegionSize=8M', '-XX:G1ReservePercent=20', '-XX:G1MixedGCCountTarget=4',
     '-XX:InitiatingHeapOccupancyPercent=15', '-XX:SurvivorRatio=32', '-XX:MaxTenuringThreshold=1'];
-  const gc = p.gc === 'zgc' && major >= 21 && major < 24 ? ['-XX:+UseZGC', '-XX:+ZGenerational'] : g1;
+  const gc = p.gc !== 'zgc' || major < 21 ? g1 : major < 24 ? ['-XX:+UseZGC', '-XX:+ZGenerational'] : ['-XX:+UseZGC'];
   return [...base, ...gc, ...extra];
 }
 
@@ -107,12 +107,12 @@ async function doLaunch(profileId, send) {
     for (const c of dis) log(`disabled ${c.file}: ${c.reason}`);
   }
   const backupP = p.autoBackup !== false ? require('./backups').autoBackup(p.id, 5, log).catch(e => log('backup: ' + e.message)) : null;
+  const optF = path.join(dir, 'options.txt');
+  if (p.optimizedOptions && !fs.existsSync(optF)) fs.writeFileSync(optF, OPTIMIZED_OPTIONS);
   const accs = listAccounts();
   const acct = joinAs ? joinAs.account : accs.list.find(a => a.id === accs.active);
   try { if (applySkin(p.id, acct, p.loader, log)) await ensureSkinMod(p, log); } catch (e) { log('skin: ' + e.message); }
 
-  const optF = path.join(dir, 'options.txt');
-  if (p.optimizedOptions && !fs.existsSync(optF)) fs.writeFileSync(optF, OPTIMIZED_OPTIONS);
   applyTheme(p.id, p.menuTheme !== false);
 
   const t = p.autoTune !== false ? tune(p, major) : null;

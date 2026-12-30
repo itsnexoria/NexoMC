@@ -55,7 +55,7 @@ function backupWorld(pid, name) {
   if (!world || world === '.' || world === '..' || world !== name || !fs.existsSync(path.join(saves, world))) throw new Error('World not found');
   const outDir = path.join(instDir(pid), 'backups');
   fs.mkdirSync(outDir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23);   // ms: a second backup must not overwrite the one being restored
   const out = path.join(outDir, `${world}-${stamp}.tar.gz`);
   const part = path.basename(out) + '.part';
   return new Promise((res, rej) => {

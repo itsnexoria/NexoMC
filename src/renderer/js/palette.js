@@ -10,7 +10,7 @@ export function openPalette(actions) {
   const run = a => { close(); a && a.run(); };
   const draw = () => {
     list.replaceChildren(...shown.slice(0, 9).map((a, i) =>
-      h('div', { class: 'pal-item' + (i === sel ? ' on' : ''), onclick: () => run(a), onmousemove: () => { sel = i; draw(); } },
+      h('div', { class: 'pal-item' + (i === sel ? ' on' : ''), onclick: () => run(a), onmousemove: () => { if (sel !== i) { sel = i; draw(); } } },
         h('span', {}, a.label), h('small', {}, a.hint || ''))));
     if (!shown.length) list.append(h('div', { class: 'empty' }, 'No matches'));
   };

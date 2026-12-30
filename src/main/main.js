@@ -52,6 +52,9 @@ app.whenReady().then(() => {
   } catch (e) { trayOk = false; console.error('tray unavailable:', e.message); }
   try { require('../core').setPresence('menu'); } catch { /* discord is optional */ }
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  const monitor = () => require('../core').monitorServers().catch(e => console.error('server monitor:', e.message));
+  setTimeout(monitor, 20000).unref();
+  setInterval(monitor, 5 * 60000).unref();
   setTimeout(() => { try { require('./updater').init(() => win); } catch (e) { console.error('updater unavailable:', e.message); } }, 15000);
 });
 

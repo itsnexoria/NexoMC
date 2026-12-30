@@ -36,7 +36,8 @@ async function installJava(major, prog) {
   if (have) return have;
 
   const osName = { win32: 'windows', darwin: 'mac', linux: 'linux' }[process.platform];
-  const arch = process.arch === 'arm64' ? 'aarch64' : 'x64';
+  // Apple Silicon has no native Java 8/16 build: those run through Rosetta
+  const arch = process.arch === 'arm64' && !(process.platform === 'darwin' && major < 17) ? 'aarch64' : 'x64';
   const meta = await getJSON(`https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=${arch}&image_type=jre&os=${osName}&vendor=eclipse`, 0);
   const pkg = Array.isArray(meta) && meta[0]?.binary?.package;
   if (!pkg || !pkg.link || !/^[0-9a-f]{64}$/i.test(pkg.checksum || '')) throw new Error(`No verified Java ${major} download is available for this system`);
