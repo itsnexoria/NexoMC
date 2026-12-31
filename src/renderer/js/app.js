@@ -106,7 +106,8 @@ addEventListener('unhandledrejection', e => { e.preventDefault(); toast(errMsg(e
 
 const actions = () => [
   ...TABS.map(([id, l]) => ({ label: 'Go to ' + l, hint: 'tab', run: () => show(id) })),
-  { label: S.running ? 'Stop game' : 'Play', hint: 'Ctrl+Enter', run: () => play.play() },
+  { label: 'Play', hint: 'Ctrl+Enter', run: () => play.play() },
+  ...(S.running ? [{ label: 'Stop game', hint: 'all clients', run: () => nexo.stop() }] : []),
   ...S.profiles.map(p => ({ label: 'Switch to ' + p.name, hint: `${p.loader} ${p.mc}`, run: () => { S.cur = p.id; hooks.all(); } })),
   { label: 'Open game folder', hint: 'folder', run: () => nexo.openFolder(S.cur) },
   { label: 'Open skin and cape picker', hint: 'account', run: openSkin },

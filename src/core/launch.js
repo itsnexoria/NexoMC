@@ -52,25 +52,29 @@ async function ensureVersionJson(p, loader, log) {
   throw new Error(`Could not download the Minecraft ${p.mc} version info (${last.message}). Check your internet connection and try again.`);
 }
 
-let child = null;
-let stopping = false;
+const games = new Set(); // one { key, id, name, since, proc, stopping } per running client
+let nextKey = 1;
+const snapshot = () => ({ running: games.size > 0, count: games.size, clients: [...games].map(({ key, id, name, since }) => ({ key, id, name, since })) });
 let cancelled = false;
 const checkCancel = () => { if (cancelled) throw new Error('Launch cancelled'); };
 
-async function doLaunch(profileId, send) {
+async function doLaunch(profileId, send, accountId) {
   const t00 = Date.now();
   const log = m => send('log', String(m));
   const prog = (label, pct) => send('progress', { label, pct });
   const p = getProfile(profileId);
   setPresence('launching', p);
   const dir = instDir(p.id);
+  // A second client of the same profile shares its folder: don't touch files the first one has open.
+  const shared = [...games].some(g => g.id === p.id);
   fs.mkdirSync(dir, { recursive: true });
 
   prog('Signing in', -1);
   let authorization, joinAs = null;
   const srv = p.server && (p.servers || []).find(x => x.address === p.server);
-  if (srv && srv.as) { joinAs = offlineAs(srv.as); authorization = joinAs.auth; log(`joining ${srv.name || srv.address} as ${srv.as}`); }
-  const authP = joinAs ? null : getAuth();
+  if (!accountId && srv && srv.as) { joinAs = offlineAs(srv.as); authorization = joinAs.auth; log(`joining ${srv.name || srv.address} as ${srv.as}`); }
+  const useId = accountId || listAccounts().active;
+  const authP = joinAs ? null : getAuth(useId);
   if (authP) authP.catch(() => {});
   checkCancel();
   const major = await javaMajorFor(p.mc);
@@ -89,7 +93,7 @@ async function doLaunch(profileId, send) {
   // checks, and a mod the player removed stays removed.
   const perfF = path.join(dir, 'nexo-perf.json');
   const perfSig = `${p.mc}|${p.loader}`;
-  if (p.perfMods && (p.loader === 'fabric' || p.loader === 'forge') && readJSON(perfF, {}).sig !== perfSig) {
+  if (!shared && p.perfMods && (p.loader === 'fabric' || p.loader === 'forge') && readJSON(perfF, {}).sig !== perfSig) {
     const seen = new Set();
     const list = p.loader === 'forge' ? PERF_FORGE : PERF_MODS;
     for (let i = 0; i < list.length; i++) {
@@ -102,18 +106,18 @@ async function doLaunch(profileId, send) {
   }
   checkCancel();
 
-  if (p.autoConflicts !== false && p.loader !== 'vanilla') {
+  if (!shared && p.autoConflicts !== false && p.loader !== 'vanilla') {
     const dis = resolveConflicts(p.id);
     for (const c of dis) log(`disabled ${c.file}: ${c.reason}`);
   }
-  const backupP = p.autoBackup !== false ? require('./backups').autoBackup(p.id, 5, log).catch(e => log('backup: ' + e.message)) : null;
+  const backupP = !shared && p.autoBackup !== false ? require('./backups').autoBackup(p.id, 5, log).catch(e => log('backup: ' + e.message)) : null;
   const optF = path.join(dir, 'options.txt');
   if (p.optimizedOptions && !fs.existsSync(optF)) fs.writeFileSync(optF, OPTIMIZED_OPTIONS);
   const accs = listAccounts();
-  const acct = joinAs ? joinAs.account : accs.list.find(a => a.id === accs.active);
-  try { if (applySkin(p.id, acct, p.loader, log)) await ensureSkinMod(p, log); } catch (e) { log('skin: ' + e.message); }
+  const acct = joinAs ? joinAs.account : accs.list.find(a => a.id === useId);
+  if (!shared) try { if (applySkin(p.id, acct, p.loader, log)) await ensureSkinMod(p, log); } catch (e) { log('skin: ' + e.message); }
 
-  applyTheme(p.id, p.menuTheme !== false);
+  if (!shared) applyTheme(p.id, p.menuTheme !== false);
 
   const t = p.autoTune !== false ? tune(p, major) : null;
   if (t) { log('auto-tune: ' + t.notes.join('; ')); }
@@ -143,12 +147,14 @@ async function doLaunch(profileId, send) {
   const client = new Client();
   const t0 = Date.now();
   let startMs = null;
-  stopping = false;
+  const name = acct?.name || p.name;
+  const game = { key: nextKey++, id: p.id, name, since: 0, proc: null, stopping: false };
+  const tag = games.size ? `[${name}] ` : '';
   let mclcErr = '';
   client.on('debug', m => { log(m); const x = /Failed to start due to (.+?)(, closing)?\.?$/.exec(String(m)); if (x) mclcErr = x[1]; });
   const hinted = new Set();
   const onLine = m => {
-    log(m);
+    log(tag + m);
     try { noteGameLine(String(m)); } catch { /* presence is optional */ }
     try { const h = liveHint(m); if (h && !hinted.has(h.title)) { hinted.add(h.title); send('hint', h); } } catch { /* hints are optional */ }
     if (startMs == null && /Sound engine started|Created: \d+x\d+x\d+ minecraft:textures\/atlas\/blocks|Backend library: LWJGL/.test(String(m))) {
@@ -159,33 +165,37 @@ async function doLaunch(profileId, send) {
   client.on('progress', e => prog(`Downloading ${e.type}`, e.total ? e.task / e.total : -1));
   let closed = false;
   client.on('close', code => {
-    closed = true; child = null;
+    closed = true; games.delete(game);
     log(`Game exited (${code})`);
     addStat(p.id, Date.now() - t0, { startMs, code });
-    setPresence('menu');
-    send('state', { running: false, crashed: code !== 0 && !stopping });
+    if (!games.size) setPresence('menu');
+    send('state', { ...snapshot(), id: p.id, crashed: code !== 0 && !game.stopping });
   });
 
   const proc = await client.launch(opts);
-  child = closed ? null : proc;
-  if (proc && cancelled && !closed) { stopping = true; proc.kill(); send('progress', { label: 'Cancelled', pct: 0 }); return; }
-  if (!proc) { send('state', { running: false }); throw new Error(mclcErr ? `Launch failed: ${mclcErr}` : 'Launch failed - see Console'); }
-  send('state', { running: true, minimize: getSettings().minimizeOnLaunch });
+  if (proc && !closed) { game.proc = proc; game.since = Date.now(); games.add(game); }
+  if (proc && cancelled && !closed) { game.stopping = true; proc.kill(); send('progress', { label: 'Cancelled', pct: 0 }); return; }
+  if (!proc) { throw new Error(mclcErr ? `Launch failed: ${mclcErr}` : 'Launch failed - see Console'); }
+  send('state', { ...snapshot(), minimize: !closed && getSettings().minimizeOnLaunch });
   prog('Running', 1);
 }
 
 let launching = false;
-async function launch(profileId, send) {
-  if (child || launching) throw new Error('Game already running');
+async function launch(profileId, send, accountId) {
+  if (launching) throw new Error('A client is still launching - wait for it to start');
   launching = true; cancelled = false;
-  try { return await doLaunch(profileId, send); }
-  catch (e) { setPresence('menu'); send('state', { running: false }); if (/Launch cancelled/.test(e.message)) { send('progress', { label: 'Cancelled', pct: 0 }); return; } throw e; }
+  try { return await doLaunch(profileId, send, accountId); }
+  catch (e) { if (!games.size) setPresence('menu'); send('state', snapshot()); if (/Launch cancelled/.test(e.message)) { send('progress', { label: 'Cancelled', pct: 0 }); return; } throw e; }
   finally { launching = false; }
 }
 
-const isRunning = () => !!child || launching;
+const isRunning = () => games.size > 0 || launching;
 
-function stop() { if (child) { stopping = true; child.kill(); } else if (launching) cancelled = true; }
+// With a key: stops that client. Without: cancels a launch in progress, otherwise stops every client.
+function stop(key) {
+  if (!key && launching) { cancelled = true; return; }
+  for (const g of games) if (!key || g.key === key) { g.stopping = true; g.proc.kill(); }
+}
 
 function openCrash(pid) {
   const d = path.join(instDir(pid), 'crash-reports');

@@ -76,8 +76,8 @@ function offlineAs(name) {
   return { account: { id, name, offline: true }, auth: { access_token: t, client_token: t, uuid: id, name, user_properties: '{}', meta: { type: 'mojang', demo: false } } };
 }
 
-async function getAuth() {
-  const a = acc.list.find(x => x.id === acc.active);
+async function getAuth(id = acc.active) {
+  const a = acc.list.find(x => x.id === id);
   if (!a) throw new Error('Add an account first');
   if (a.offline) {
     const t = crypto.randomUUID().replace(/-/g, '');

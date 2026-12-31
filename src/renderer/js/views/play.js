@@ -18,10 +18,16 @@ export function mount(root) {
       h('h1', { id: 'hname' }),
       h('div', { class: 'row' },
         h('button', { class: 'btn big', id: 'play', onclick: play }),
-        h('button', { class: 'btn ghost', id: 'crash', hidden: true, onclick: crashHelp }, icon('alert'), 'Crash report')),
+        h('button', { class: 'btn danger', id: 'stop', hidden: true, onclick: () => { S.queue = 0; nexo.stop(); } }),
+        h('button', { class: 'btn ghost', id: 'multi', onclick: pickAccounts }, icon('users'), 'Multi-launch'),
+        h('button', { class: 'btn ghost', id: 'crash', hidden: true, onclick: () => crashHelp() }, icon('alert'), 'Crash report')),
       h('div', { class: 'progress' },
         h('div', { class: 'bar', id: 'bar' }, h('i')),
         h('span', { class: 'muted', id: 'status' }, 'Ready')))),
+
+    h('div', { class: 'card', id: 'running', hidden: true },
+      h('div', { class: 'card-head' }, h('h3', {}, icon('users'), 'Running clients')),
+      h('div', { class: 'list', id: 'clients' })),
 
     h('div', { class: 'stats' }, stat('Playtime', 's-time', 'clock'), stat('Launches', 's-launch', 'rocket'), stat('Memory', 's-ram', 'memory-stick'), stat('Loader', 's-loader', 'layers')),
 
@@ -86,11 +92,52 @@ export function render() {
   $('#nocover').hidden = !cover;
 
   const b = $('#play');
-  b.replaceChildren(icon(S.running || S.launching ? 'stop' : 'play'), tr(S.running ? 'STOP' : S.launching ? 'CANCEL' : 'PLAY'));
-  b.classList.toggle('danger', S.running || !!S.launching);
+  b.replaceChildren(icon(S.launching ? 'stop' : 'play'), tr(S.launching ? 'CANCEL' : 'PLAY'));
+  b.classList.toggle('danger', !!S.launching);
+  const x = $('#stop');
+  x.replaceChildren(icon('stop'), tr('STOP') + (S.count > 1 ? ` (${S.count})` : ''));
+  x.hidden = !S.running || !!S.launching;
+  $('#multi').disabled = !!S.launching || S.queue > 0;
+  renderClients();
   renderServers();
   renderHistory();
   renderFriends();
+}
+
+const clock2 = ms => new Date(Math.max(0, ms)).toISOString().slice(11, 19);
+function renderClients() {
+  $('#running').hidden = !S.clients.length;
+  $('#clients').replaceChildren(...S.clients.map(c => h('div', { class: 'item' }, h('div', { class: 'dot on' }),
+    h('div', { class: 't' }, h('b', {}, c.name), h('small', {}, S.profiles.find(p => p.id === c.id)?.name || '')),
+    h('span', { class: 'chip up', 'data-since': c.since }, clock2(Date.now() - c.since)),
+    h('button', { class: 'btn sm danger', onclick: () => nexo.stop(c.key) }, icon('stop'), 'Stop'))));
+}
+setInterval(() => document.querySelectorAll('.chip.up').forEach(e => { e.textContent = clock2(Date.now() - e.dataset.since); }), 1000);
+
+// Starts the current profile once per ticked account, one after another.
+function pickAccounts() {
+  if (!S.acct.list.length) return toast('Add an account first', 'err');
+  const live = new Set(S.clients.map(c => c.name));
+  const boxes = S.acct.list.map(a => ({ a, box: h('input', { type: 'checkbox' }) }));
+  const close = showModal('Multi-launch', [
+    h('p', { class: 'muted' }, 'Pick the accounts to start on this profile. Add more in the account box.'),
+    ...boxes.map(({ a, box }) => h('label', { class: 'item' }, box, h('div', { class: 't' }, h('b', {}, a.name), h('small', {}, (a.offline ? 'offline' : 'Microsoft') + (live.has(a.name) ? ' - already running' : '')))))
+  ], [{ label: 'Launch selected', run: () => {
+    const ids = boxes.filter(x => x.box.checked).map(x => x.a.id);
+    if (!ids.length) return toast('Tick at least one account', 'err');
+    close(); launchMany(ids);
+  } }]);
+}
+
+async function launchMany(ids) {
+  const profile = cur().id;
+  S.queue = ids.length;
+  for (const id of ids) {
+    if (!S.queue) break;   // cancelled
+    if (!await start(profile, id)) break;
+    S.queue = Math.max(0, S.queue - 1);
+  }
+  S.queue = 0; render();
 }
 
 // Banner: downscaled to a small JPEG and stored on the profile as a data URL.
@@ -217,15 +264,21 @@ function addServer() {
   persist(); $('#sname').value = $('#saddr').value = ''; renderServers();
 }
 
-export async function play() {
-  if (S.running) return nexo.stop();
-  if (S.launching) { setBar('Cancelling...', -1); return nexo.stop(); }
-  if (!S.acct.active) return toast('Add an account first', 'err');
+async function start(profile, account) {
+  let ok = true;
   S.launching = true; $('#crash').hidden = true; render();
-  try { await nexo.launch(cur().id); }
-  catch (e) { toast(errMsg(e), 'err'); setBar('Error: ' + errMsg(e), 0); }
+  try { await nexo.launch(profile, account); }
+  catch (e) { ok = false; toast(errMsg(e), 'err'); setBar('Error: ' + errMsg(e), 0); }
   S.launching = false;
   render();
+  return ok;
+}
+
+export async function play() {
+  if (S.launching) { S.queue = 0; setBar('Cancelling...', -1); return nexo.stop(); }
+  if (S.queue) return;
+  if (!S.acct.active) return toast('Add an account first', 'err');
+  await start(cur().id);
 }
 
 export function setBar(label, pct) {
@@ -241,16 +294,16 @@ export function bindEvents() {
   nexo.onProgress(({ label, pct }) => setBar(label, pct));
   nexo.onHint(({ title, fix }) => toast(`${title}: ${fix}`, 'err'));
   nexo.onStartup(({ ms }) => { toast(`Reached the main menu in ${(ms / 1000).toFixed(1)} s`, 'ok'); });
-  nexo.onState(async ({ running, crashed, minimize }) => {
-    S.running = running;
+  nexo.onState(async ({ running, count, clients, id, crashed, minimize }) => {
+    S.running = running; S.count = count; S.clients = clients || [];
     document.body.classList.toggle('gaming', !!running);
-    if (running && minimize) nexo.minimize();
+    if (running && minimize && S.queue <= 1) nexo.minimize();
     if (!running) {
       nexo.restore();
       setBar(crashed ? 'Game crashed' : 'Ready', 0);
-      if (crashed) { showCrash(true); crashHelp(); }
-      S.stats = await nexo.getStats();
     }
+    if (crashed) { showCrash(true); crashHelp(id); }
+    if (id) S.stats = await nexo.getStats();
     render();
     sessionClock(running);
   });
@@ -284,8 +337,8 @@ function renderHistory() {
       h('small', { class: 'muted' }, 'Minecraft cannot report FPS to a launcher - press F3 in game, note the average, enter it here. Shader FPS estimates use it.')));
 }
 
-async function crashHelp() {
-  const p = cur();
+async function crashHelp(id) {
+  const p = S.profiles.find(x => x.id === id) || cur();
   try {
     const r = await nexo.analyzeCrash(p.id);
     const fixBtn = f => {

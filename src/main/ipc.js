@@ -164,8 +164,8 @@ module.exports = function registerIpc(getWin) {
   on('friends:remove', n => core().removeFriend(n));
   on('friends:status', () => core().friendStatus());
   on('server:ping', a => core().pingServer(a));
-  on('game:launch', id => core().launch(id, send));
-  on('game:stop', () => core().stop());
+  on('game:launch', (id, acct) => core().launch(id, send, acct));
+  on('game:stop', key => core().stop(key));
   on('game:crash', id => core().openCrash(id));
 
   on('mods:graph', id => core().modGraph(id));

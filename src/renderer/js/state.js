@@ -3,6 +3,9 @@ export const S = {
   profiles: [], cur: null,
   acct: { list: [], active: null },
   running: false,
+  count: 0,
+  clients: [],
+  queue: 0,
   sys: { totalGB: 8, cpus: 1, root: '' },
   versions: [], settings: {}, stats: {}, ctype: 'mod'
 };
