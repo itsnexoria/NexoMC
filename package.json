@@ -82,7 +82,7 @@
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "globals": "^15.15.0"
   },
   "overrides": { 
