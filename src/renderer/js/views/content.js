@@ -21,7 +21,7 @@ export function mount(root) {
     h('div', { id: 'cpanel' }),
     h('div', { class: 'list', id: 'mres' }),
     h('div', { class: 'card-head' }, h('h3', {}, icon('layers'), 'Installed'),
-      h('div', { class: 'row' },
+      h('div', { class: 'row wrap' },
         h('button', { class: 'btn ghost sm', id: 'graph', onclick: () => openGraph() }, icon('network'), 'Dependencies'),
         h('button', { class: 'btn ghost sm', id: 'suggest', onclick: openSuggestions }, icon('sparkles'), 'Suggestions'),
         h('button', { class: 'btn ghost sm', id: 'order', hidden: true, onclick: () => packOrder(renderInstalled) }, 'Pack order'),
@@ -63,7 +63,7 @@ export async function renderInstalled() {
   box.replaceChildren();
   if (!items.length) box.append(h('div', { class: 'empty' }, 'Nothing installed yet'));
   for (const m of items)
-    box.append(h('div', { class: 'item' + (m.enabled ? '' : ' off') }, m.icon ? h('img', { src: m.icon, alt: '' }) : h('div', { class: 'ph' }, icon(type === 'mod' ? 'puzzle' : 'image', 18)),
+    box.append(h('div', { class: 'item' + (m.enabled ? '' : ' off') }, m.icon ? h('img', { loading: 'lazy', decoding: 'async', src: m.icon, alt: '' }) : h('div', { class: 'ph' }, icon(type === 'mod' ? 'puzzle' : 'image', 18)),
       h('div', { class: 't' }, h('b', {}, m.file.replace(/\.disabled$/, '')), h('small', {}, `${m.dir ? 'folder' : (m.size / 1024).toFixed(0) + ' KB'}${m.enabled ? '' : ' - disabled'}${upd[m.file] ? (upd[m.file].outdated ? ' - outdated' : ' - up to date') : ''}`)),
       upd[m.file]?.outdated && upd[m.file].changelog ? h('button', { class: 'btn ghost sm', title: 'What changed', onclick: () => showModal(`${upd[m.file].title}: ${upd[m.file].current} -> ${upd[m.file].latest}`, [h('pre', { class: 'rep', style: 'white-space:pre-wrap' }, upd[m.file].changelog)]) }, icon('file-text')) : null,
       upd[m.file]?.outdated ? h('button', { class: 'btn sm', title: `${upd[m.file].current} -> ${upd[m.file].latest}`, onclick: e => updateOne(m.file, e.currentTarget) }, icon('circle-arrow-up'), `Update ${upd[m.file].latest}`) : null,
@@ -94,7 +94,7 @@ async function search(more = false) {
         catch (e) { btn.disabled = false; btn.textContent = 'Install'; toast(errMsg(e), 'err'); }
       } }, 'Install');
       if (m.installed) markDone(btn);
-      box.append(h('div', { class: 'item' }, m.icon ? h('img', { src: m.icon, alt: '' }) : h('div', { class: 'ph' }),
+      box.append(h('div', { class: 'item' }, m.icon ? h('img', { loading: 'lazy', decoding: 'async', src: m.icon, alt: '' }) : h('div', { class: 'ph' }),
         h('div', { class: 't' }, h('b', {}, m.title), h('small', {}, `${m.author} - ${fmt(m.downloads)} downloads`), h('small', {}, m.description)), btn));
     }
     if (hits.length >= 20) box.append(h('button', { class: 'btn ghost more', onclick: () => search(true) }, 'Load more'));

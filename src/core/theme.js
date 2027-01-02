@@ -50,7 +50,7 @@ function applyTheme(pid, enabled) {
   if (enabled) {
     fs.mkdirSync(path.dirname(zipPath), { recursive: true });
     // rebuilt when the launcher version or any theme file changes (not just mtimes: an update can ship older-dated files)
-    const sig = `${require('./util').UA['User-Agent']}|${newest(SRC)}`;
+    const sig = `crimson-glass-1|${require('./util').UA['User-Agent']}|${newest(SRC)}`;
     const stamp = zipPath + '.sig';
     let fresh = false;
     try { fresh = fs.existsSync(zipPath) && fs.readFileSync(stamp, 'utf8') === sig; } catch { /* rebuild */ }

@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 import { $, h, icon, toast, toggle, errMsg, confirmBox } from '../ui.js';
 import { S, hooks, cur, persist } from '../state.js';
 import { removeProfile } from './profileActions.js';
@@ -6,7 +7,12 @@ export function render() {
   const p = cur(); const root = $('#t-settings'); if (!p) return;
   root.replaceChildren();
 
-  const upd = () => { persist(); hooks.side(); hooks.play(); };
+  let refresh;
+  const upd = () => {
+    sync(); persist();
+    clearTimeout(refresh);
+    refresh = setTimeout(() => { if (p === cur()) { hooks.side(); hooks.play(); } }, 120);
+  };
   const text = (k, label, type = 'text', ph = '') => h('label', { class: 'field' }, label,
     h('input', { class: 'input', type, value: p[k], placeholder: ph, oninput: e => { p[k] = type === 'number' ? +e.target.value : e.target.value; upd(); } }));
   const select = (k, label, opts) => h('label', { class: 'field' }, label,
@@ -21,11 +27,19 @@ export function render() {
   });
   const tg = (k, label, hint) => toggle(label, p[k], v => { p[k] = v; upd(); }, hint);
 
+  const identity = h('div', { class: 'identity' }, h('span', {class: 'pdot ' + p.loader}), h('div', {}, h('b', {}), h('small', {})));
+  const sync = () => {
+    identity.firstChild.className = 'pdot ' + p.loader;
+    identity.firstChild.style.backgroundColor = p.color || '';
+    $('b', identity).textContent = p.name;
+    $('small', identity).textContent = [p.loader, p.mc, p.ramGB + ' GB'].join('  ·  ');
+  };
+  sync();
   root.append(
-    h('div', { class: 'card' }, h('h3', {}, icon('settings'), 'General'),
+    h('div', { class: 'card' }, h('h3', {}, icon('settings'), 'General'), identity,
       h('div', { class: 'grid2' }, text('name', 'Profile name'), select('mc', 'Minecraft version', versions)),
-      select('loader', 'Mod loader', [['fabric', 'Fabric'], ['quilt', 'Quilt'], ['forge', 'Forge'], ['vanilla', 'Vanilla']]),
-      h('div', { class: 'grid2' }, text('loaderVersion', 'Loader version (blank = latest)'), colorField(p, upd))),
+      h('div', { class: 'grid2' }, select('loader', 'Mod loader', [['fabric', 'Fabric'], ['quilt', 'Quilt'], ['forge', 'Forge'], ['vanilla', 'Vanilla']]),
+      text('loaderVersion', 'Loader version (blank = latest)')), colorField(p, upd)),
 
     h('div', { class: 'card' }, h('h3', {}, icon('zap'), 'Performance'),
       h('label', { class: 'field' }, h('div', { class: 'card-head' }, h('span', {}, `Memory (system: ${S.sys.totalGB} GB)`), ramLbl), ram),
@@ -42,7 +56,7 @@ export function render() {
       text('javaPath', 'Custom Java path', 'text', 'Leave empty to use the automatic Java')),
 
     tuneCard(p, tg), presetsCard(p), healthCard(p),
-    h('div', { class: 'row wrap' },
+    h('div', { class: 'card profile-actions' }, h('h3', {}, icon('folder'), 'Profile tools'),
       h('button', { class: 'btn ghost', onclick: () => nexo.openFolder(p.id) }, icon('folder'), 'Open folder'),
       h('button', { class: 'btn ghost', onclick: async () => {
         const c = await nexo.cloneProfile(p.id); S.profiles.push(c); S.cur = c.id; persist(); hooks.all(); toast('Profile cloned', 'ok');
@@ -50,8 +64,8 @@ export function render() {
       h('button', { class: 'btn ghost', onclick: async () => { if (await nexo.exportProfile(p)) toast('Profile exported', 'ok'); } }, icon('upload'), 'Export settings only'),
       h('button', { class: 'btn ghost', title: 'Everything in one file: settings, mods, configs, packs', onclick: () => exportBundle(p) }, icon('archive'), 'Export bundle'),
       h('button', { class: 'btn ghost', title: 'Share as a Modrinth modpack', onclick: e => exportMr(p, e.currentTarget) }, icon('box'), 'Export .mrpack'),
-      h('div', { class: 'grow' }),
       h('button', { class: 'btn ghost danger', onclick: () => removeProfile(p) }, icon('trash'), 'Delete profile')));
+  preferences(root);
 }
 
 const COLORS = ['', '#ff2d3d', '#ff7a45', '#ffc933', '#2ee59d', '#22b8ff', '#8b5cf6', '#ff4fa3'];

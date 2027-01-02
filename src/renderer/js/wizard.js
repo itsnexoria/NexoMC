@@ -1,8 +1,8 @@
 // First-run setup: look, account, profile, import.
 import { h, icon, toast, errMsg } from './ui.js';
-import { S, hooks, persist, applyAccent } from './state.js';
+import { S, hooks, persist, applyAccent, palette } from './state.js';
 
-const THEMES = [['#ff2d3d', '#ff7a45'], ['#ffc933', '#ff9a3d'], ['#2ee59d', '#22b8ff'], ['#22b8ff', '#8b5cf6'], ['#8b5cf6', '#ff4fa3'], ['#ff4fa3', '#ff7a45']];
+const THEMES = [['#ef233c', '#ff4655'], ['#c4a6fe', '#9c94ff'], ['#ffc933', '#ff9a3d'], ['#2ee59d', '#22b8ff'], ['#22b8ff', '#8b5cf6'], ['#8b5cf6', '#ff4fa3'], ['#ff4fa3', '#ff7a45']];
 const save = async patch => { S.settings = await nexo.saveSettings({ ...S.settings, ...patch }); applyAccent(); };
 
 export async function maybeStartWizard() {
@@ -33,7 +33,7 @@ export function openWizard() {
 
   const steps = [
     () => [h('h2', {}, 'Welcome to NexoMC'), h('p', { class: 'muted' }, 'Quick setup - about a minute. Pick a look first.'),
-      h('div', { class: 'row wrap' }, THEMES.map(([a, b]) => h('button', { class: 'theme' + (S.settings.accent === a ? ' on' : ''), style: `background:linear-gradient(135deg,${a},${b})`, onclick: async () => { await save({ accent: a, accent2: b }); draw(); } }))),
+      h('div', { class: 'row wrap' }, THEMES.map(([a, b]) => h('button', { class: 'theme' + (palette()[0] === a ? ' on' : ''), style: `background:linear-gradient(135deg,${a},${b})`, onclick: async () => { await save({ accent: a, accent2: b }); draw(); } }))),
       h('div', { class: 'seg' }, [['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => h('button', { class: (S.settings.mode || 'dark') === k ? 'on' : '', onclick: async () => { await save({ mode: k }); draw(); } }, l))),
       nav(() => { step++; draw(); }, 'Next', false)],
 

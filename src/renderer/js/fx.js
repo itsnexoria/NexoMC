@@ -12,17 +12,38 @@ export function startFx(canvas, enabled) {
   const rnd = (a, b) => a + Math.random() * (b - a);
   const resize = () => {
     W = canvas.width = innerWidth; H = canvas.height = innerHeight;
-    stars = Array.from({ length: Math.round(W * H / 2800) }, () => ({ x: rnd(0, W), y: rnd(0, H), s: Math.random() < 0.1 ? rnd(3, 4) : rnd(1.2, 2.4), v: rnd(3, 14), ph: rnd(0, 6.28), f: rnd(0.6, 2.2) }));
+    stars = Array.from({ length: Math.round(Math.min(220, W * H / 5800)) }, () => ({ x: rnd(0, W), y: rnd(0, H), s: Math.random() < 0.1 ? rnd(3, 4) : rnd(1.2, 2.4), v: rnd(3, 14), ph: rnd(0, 6.28), f: rnd(0.6, 2.2) }));
   };
   addEventListener('resize', resize); resize();
   const make = fresh => ({ x: rnd(0, W), y: fresh ? rnd(0, H) : H + 10, s: rnd(1.5, 4.5), vy: rnd(9, 36), a: rnd(0.15, 0.7), ph: rnd(0, 6.28) });
   const embers = Array.from({ length: 55 }, () => make(true));
   let t = 0, last = 0;
-  (function frame(now = 0) {
-    requestAnimationFrame(frame);
+  let handle = 0;
+  function sync() {
+    const active = enabled() && !reduced.matches && !document.hidden &&
+      !document.body.matches('.inside,.gaming,.idle,.details,.scrolling,.calm') &&
+      !document.querySelector('.overlay,.lightbox,#manager:not([hidden])');
+    if (active && !handle) {
+      last = 0;
+      handle = requestAnimationFrame(frame);
+    } else if (!active && handle) {
+      cancelAnimationFrame(handle);
+      handle = 0;
+      ctx.clearRect(0, 0, W, H);
+    }
+  }
+  const observer = new MutationObserver(sync);
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true });
+  observer.observe(document.querySelector('#manager'), { attributes: true, attributeFilter: ['hidden'] });
+  reduced.addEventListener('change', sync);
+  document.addEventListener('visibilitychange', sync);
+  sync();
+  function frame(now) {
+    handle = requestAnimationFrame(frame);
+    if (now - last < 32) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     ctx.clearRect(0, 0, W, H);
-    if (!enabled() || reduced.matches || document.hidden || !document.hasFocus() || document.body.classList.contains('gaming')) return;
+
     t += dt;
     const light = document.documentElement.dataset.mode === 'light';
     for (const p of stars) {
@@ -45,7 +66,7 @@ export function startFx(canvas, enabled) {
       g.addColorStop(0, `rgba(${light ? rgb : '255,255,255'},${Math.max(0, 1 - shoot.life)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.strokeStyle = g; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(shoot.x, shoot.y); ctx.lineTo(shoot.x + 130, shoot.y - 65); ctx.stroke();
-      if (shoot.life > 1) { shoot = null; next = rnd(1, 3.5); }
+      if (shoot.life > 1) { shoot = null; next = rnd(4, 9); }
     }
-  })();
+  }
 }

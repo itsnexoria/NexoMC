@@ -85,9 +85,30 @@ export async function buildPlayer(skinSrc, { slim = false, cape = null } = {}) {
 export function spin(stage, node) {
   let ry = -28, rx = -8, drag = false, lx = 0, ly = 0, auto = true;
   const apply = () => { node.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`; };
-  stage.onpointerdown = e => { drag = true; auto = false; lx = e.clientX; ly = e.clientY; stage.setPointerCapture(e.pointerId); };
+  stage.onpointerdown = e => { drag = true; auto = false; cleanup(); lx = e.clientX; ly = e.clientY; stage.setPointerCapture(e.pointerId); };
   stage.onpointermove = e => { if (!drag) return; ry += (e.clientX - lx) * 0.8; rx = Math.max(-60, Math.min(60, rx - (e.clientY - ly) * 0.5)); lx = e.clientX; ly = e.clientY; apply(); };
   stage.onpointerup = () => { drag = false; };
-  const tick = () => { if (!node.isConnected) return; if (auto) { ry += 0.5; apply(); } requestAnimationFrame(tick); };
-  apply(); requestAnimationFrame(tick);
+  let frame = 0;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const observer = new MutationObserver(sync);
+  function cleanup() {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    reduced.removeEventListener('change', sync);
+  }
+  function sync() {
+    cancelAnimationFrame(frame);
+    if (!node.isConnected || !auto) return cleanup();
+    if (!reduced.matches && !document.body.matches('.calm,.idle,.gaming')) frame = requestAnimationFrame(tick);
+  }
+  function tick() {
+    if (!node.isConnected) return cleanup();
+    ry += 0.5;
+    apply();
+    frame = requestAnimationFrame(tick);
+  }
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true });
+  observer.observe(stage, { childList: true });
+  reduced.addEventListener('change', sync);
+  apply(); sync();
 }

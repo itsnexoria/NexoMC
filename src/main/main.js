@@ -19,19 +19,42 @@ app.whenReady().then(() => {
     webPreferences: { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true }
   });
   win.setMenuBarVisibility(false);
-  // (the main process keeps normal priority: the game inherits it)
-  // While the game runs (or the launcher is not focused) the launcher must not compete for CPU/GPU.
-  const os = require('os');
-  const throttle = () => {
-    if (!win || win.isDestroyed()) return;
-    let running = false;
-    try { running = !!require('../core').isRunning(); } catch { /* core not loaded yet */ }
-    const unfocused = !win.isFocused();
-    try { win.webContents.setFrameRate(unfocused ? 5 : 60); } catch { /* unsupported */ }
-    try { for (const m of app.getAppMetrics()) if (m.pid !== process.pid) os.setPriority(m.pid, unfocused && running ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch { /* not permitted: ignore */ }
+  // Schedule optional work only while the launcher is in use.
+  const foreground = () => !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused();
+  let monitorTimer, updateTimer, updated = false;
+  let nextMonitor = Date.now() + 20000;
+  const monitor = async () => {
+    if (!foreground()) return;
+    nextMonitor = Date.now() + 5 * 60000;
+    try { await require('../core').monitorServers(); }
+    catch (e) { console.error('server monitor:', e.message); }
+    schedule();
   };
-  win.on('focus', throttle); win.on('blur', throttle);
-  const tick = setInterval(throttle, 5000); tick.unref();
+  function schedule() {
+    clearTimeout(monitorTimer);
+    if (!foreground()) return;
+    monitorTimer = setTimeout(monitor, Math.max(1500, nextMonitor - Date.now()));
+    monitorTimer.unref();
+  }
+  function activity() {
+    if (win.isDestroyed()) return;
+    const active = foreground();
+    win.webContents.send('window:active', active);
+    schedule();
+    clearTimeout(updateTimer);
+    if (active && !updated && app.isPackaged) {
+      updateTimer = setTimeout(() => {
+        if (!foreground()) return;
+        updated = true;
+        try { require('./updater').init(() => win); }
+        catch (e) { console.error('updater unavailable:', e.message); }
+      }, 15000);
+      updateTimer.unref();
+    }
+  }
+  for (const event of ['focus','blur','show','hide','minimize','restore']) win.on(event, activity);
+  win.webContents.on('did-finish-load', activity);
+  win.on('closed', () => { clearTimeout(monitorTimer); clearTimeout(updateTimer); });
   // The UI is local only: never open popups or navigate away from it.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
@@ -52,10 +75,7 @@ app.whenReady().then(() => {
   } catch (e) { trayOk = false; console.error('tray unavailable:', e.message); }
   try { require('../core').setPresence('menu'); } catch { /* discord is optional */ }
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
-  const monitor = () => require('../core').monitorServers().catch(e => console.error('server monitor:', e.message));
-  setTimeout(monitor, 20000).unref();
-  setInterval(monitor, 5 * 60000).unref();
-  setTimeout(() => { try { require('./updater').init(() => win); } catch (e) { console.error('updater unavailable:', e.message); } }, 15000);
+
 });
 
 let trayOk = false;

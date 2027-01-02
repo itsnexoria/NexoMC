@@ -1,6 +1,6 @@
 {
   "name": "nexomc",
-  "version": "20.0.3",
+  "version": "20.0.4",
   "description": "NexoMC - a fast Minecraft launcher",
   "main": "src/main/main.js",
   "author": {

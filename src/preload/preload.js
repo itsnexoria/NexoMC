@@ -163,6 +163,7 @@ contextBridge.exposeInMainWorld('nexo', {
   msReset: a => call('ms:reset', a),
   msCape: (a, c) => call('ms:cape', a, c),
 
+  onActive: listen('window:active'),
   onLog: listen('log'),
   onProgress: listen('progress'),
   onState: listen('state'),

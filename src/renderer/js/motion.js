@@ -1,17 +1,6 @@
 // Pointer-driven effects. Passive animations are CSS only (see "motion" in styles.css).
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.matches('.calm,.gaming,.idle');
 
-// The island leans away from the pointer.
-function parallax(hero) {
-  const art = hero.querySelector('.hero-emblem');
-  hero.addEventListener('pointermove', e => {
-    if (still()) return;
-    const r = hero.getBoundingClientRect();
-    art.style.translate = `${(0.5 - (e.clientX - r.left) / r.width) * 22}px ${(0.5 - (e.clientY - r.top) / r.height) * 14}px`;
-  });
-  hero.addEventListener('pointerleave', () => { art.style.translate = ''; });
-}
-
 // Block debris from the PLAY button.
 function burst(btn) {
   if (still()) return;
@@ -37,12 +26,26 @@ let timer;
 export function enter(tab) {
   clearTimeout(timer);
   document.querySelectorAll('.tab.enter').forEach(t => t.classList.remove('enter'));
+  if (tab.id !== 't-play' || still()) return;
   tab.classList.add('enter');
   timer = setTimeout(() => tab.classList.remove('enter'), 800);
 }
 
 export function mount() {
-  parallax(document.querySelector('.hero'));
+  const stage = document.querySelector('#landscape');
+  const scene = document.querySelector('#t-play');
+  scene.addEventListener('pointermove', e => {
+    if (still() || document.body.matches('.scrolling,.details')) return;
+    stage.style.setProperty('--pan', ((.5 - e.clientX / innerWidth) * 1.2) + 'vw ' +
+      ((.5 - e.clientY / innerHeight) * 1.2) + 'vh');
+  }, { passive: true });
+  let settle;
+  scene.addEventListener('scroll', () => {
+    document.body.classList.add('scrolling');
+    clearTimeout(settle);
+    settle = setTimeout(() => document.body.classList.remove('scrolling'), 160);
+    document.body.classList.toggle('details', scene.scrollTop > scene.clientHeight * .55);
+  }, { passive: true });
   const play = document.querySelector('#play');
   play.addEventListener('click', () => burst(play));
   enter(document.querySelector('.tab.on'));

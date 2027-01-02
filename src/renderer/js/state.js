@@ -35,11 +35,23 @@ export const applyMode = () => {
 };
 dark.addEventListener('change', () => applyMode());
 
+// Recognise existing Orbit and legacy red defaults without changing custom accents.
+export function palette() {
+  const { accent, accent2 } = S.settings;
+  if (!accent || (accent === '#c4a6ff' && accent2 === '#9c94ff') ||
+      (accent === '#ff2d3d' && accent2 === '#ff7a45')) return ['#ef233c', '#ff4655'];
+  return [accent, accent2 || accent];
+}
+
 export const applyAccent = () => {
   applyMode();
   document.body.classList.toggle('calm', S.settings.effects === false);
+  document.body.classList.toggle('glass', S.settings.glass !== false);
   const r = document.documentElement.style;
-  r.setProperty('--acc', S.settings.accent || '#ff2d3d');
-  r.setProperty('--acc2', S.settings.accent2 || '#ff7a45');
-  hooks.fxColor && hooks.fxColor(S.settings.accent || '#ff2d3d');
+  const [accent, secondary] = palette();
+  const [red, green, blue] = [1, 3, 5].map(i => parseInt(accent.slice(i, i + 2), 16));
+  r.setProperty('--button-ink', red * .299 + green * .587 + blue * .114 > 155 ? '#10121c' : '#fff');
+  r.setProperty('--acc', accent);
+  r.setProperty('--acc2', secondary);
+  hooks.fxColor && hooks.fxColor(accent);
 };

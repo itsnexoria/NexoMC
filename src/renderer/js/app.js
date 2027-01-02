@@ -30,25 +30,32 @@ hooks.play = play.render;
 hooks.settings = settings.render;
 hooks.all = () => {
   if (S.settings.lastProfile !== S.cur) nexo.saveSettings({ ...S.settings, lastProfile: S.cur }).then(v => { S.settings = v; });
-  sidebar.render(); play.render(); settings.render(); launcher.render(); content.renderInstalled();
+  sidebar.render(); play.render(); settings.render(); launcher.render();
+  if (shown === S.cur) content.renderInstalled();
   // the open tab may still show the previous profile
   if (shown !== S.cur) { shown = S.cur; VIEWS[$('.tab.on').id.slice(2)]?.onShow(); }
 };
 let shown = null;
-const VIEWS = { content, packs, library, stats, import: importer };
+const VIEWS = { content, packs, library, stats, import: importer, console: consoleView };
 
 function mountTabs() {
   const nav = $('#tabs');
   for (const [id, label, ic] of TABS)
-    nav.append(h('button', { 'data-t': id, class: id === 'play' ? 'on' : '', onclick: () => show(id) }, icon(ic), h('span', { class: 'tl', title: label }, label)));
+    nav.append(h('button', { 'data-t': id, title: label, class: id === 'play' ? 'on' : '', onclick: () => show(id) }, icon(ic), h('span', { class: 'tl', title: label }, label)));
 }
 
 function show(id) {
+  sidebar.closeManager();
+  document.body.classList.toggle('inside', id !== 'play');
+
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 't-' + id));
+  if (id === 'play') { $('#t-play').scrollTop = 0; document.body.classList.remove('details'); }
   const head = $('#pagehead');
   head.hidden = id === 'play';
-  head.textContent = tr(TABS.find(t => t[0] === id)[1]);
+  const [, label, glyph] = TABS.find(t => t[0] === id);
+  head.replaceChildren(icon(glyph), tr(label));
+  play.onShow();
   motion.enter($('#t-' + id));
   (id === 'launcher' ? launcher : VIEWS[id])?.onShow();
 }
@@ -70,9 +77,11 @@ addEventListener('unhandledrejection', e => { e.preventDefault(); toast(errMsg(e
   translateStatic();
   boot(75, 'Building the launcher');
 
+  $('.tb-hint').prepend(icon('search', 15));
+  $('.tb-hint').onclick = () => openPalette(actions());
   mountTabs();
   sidebar.mount();
-  play.mount($('#t-play'));
+  play.mount($('#t-play'), () => show('settings'));
   content.mount($('#t-content'));
   news.mount($('#t-play'));
   packs.mount($('#t-packs'));
@@ -81,11 +90,25 @@ addEventListener('unhandledrejection', e => { e.preventDefault(); toast(errMsg(e
   stats.mount($('#t-stats'));
   initA11y();
   play.bindEvents();
+  let windowActive = true;
+  const idle = () => {
+    const paused = !windowActive || document.hidden || !document.hasFocus();
+    if (paused === document.body.classList.contains('idle')) return;
+    document.body.classList.toggle('idle', paused);
+    if (paused) {
+      document.querySelectorAll('.bit').forEach(bit => bit.getAnimations().forEach(a => a.finish()));
+      document.querySelector('.hero-body').getAnimations().forEach(a => a.finish());
+    }
+    window.dispatchEvent(new Event(paused ? 'nexo-pause' : 'nexo-resume'));
+  };
+  nexo.onActive(active => { windowActive = active; idle(); });
+  addEventListener('focus', idle);
+  addEventListener('blur', idle);
+  document.addEventListener('visibilitychange', idle);
+  idle();
   hooks.all();
   motion.mount();
 
-  const idle = () => document.body.classList.toggle('idle', !document.hasFocus());
-  addEventListener('focus', idle); addEventListener('blur', idle); idle();
   startFx($('#fx'), () => S.settings.effects !== false);
   $('#wmin').append(icon('minus')); $('#wmax').append(icon('maximize-2')); $('#wclose').append(icon('x'));
   $('#wmin').onclick = () => nexo.minimize();
@@ -113,7 +136,7 @@ const actions = () => [
   { label: 'Open skin and cape picker', hint: 'account', run: openSkin },
   { label: 'Switch light / dark mode', hint: 'theme', run: async () => { S.settings = await nexo.saveSettings({ ...S.settings, mode: document.documentElement.dataset.mode === 'light' ? 'dark' : 'light' }); applyAccent(); launcher.render(); } },
   { label: 'Open screenshots', hint: 'library', run: () => show('library') },
-  { label: 'Toggle animated background', hint: 'effects', run: async () => { S.settings = await nexo.saveSettings({ ...S.settings, effects: S.settings.effects === false }); launcher.render(); } }
+  { label: 'Toggle animated background', hint: 'effects', run: async () => { S.settings = await nexo.saveSettings({ ...S.settings, effects: S.settings.effects === false }); applyAccent(); launcher.render(); } }
 ];
 
 addEventListener('keydown', e => {

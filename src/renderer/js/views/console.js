@@ -20,17 +20,31 @@ const visible = () => {
 
 function paint() {
   pending = false;
-  const box = $('#log'); if (!box) return;
+  const box = $('#log'); if (document.body.matches('.idle') || !box || !$('#t-console').classList.contains('on')) return;
   const list = visible().slice(-1500);
   const frag = document.createDocumentFragment();
-  for (const l of list) frag.append(h('span', { class: l.lvl === 'err' ? 'l-err' : l.lvl === 'warn' ? 'l-warn' : '' }, l.txt + '\n'));
+  // Group consecutive lines so long runs of output only need one text node.
+  for (let i = 0; i < list.length;) {
+    const level = list[i].lvl;
+    const lines = [];
+    while (list[i]?.lvl === level) lines.push(list[i++].txt);
+    const run = document.createElement('span');
+    run.className = level === 'err' ? 'l-err' : level === 'warn' ? 'l-warn' : '';
+    run.textContent = lines.join('\n') + '\n';
+    frag.append(run);
+  }
   box.replaceChildren(frag);
   $('#logcount').textContent = `${list.length} / ${LINES.length} lines`;
   if (follow) box.scrollTop = box.scrollHeight;
 }
-const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(paint); } };
+export function onShow() { paint(); }
+const schedule = () => {
+  if (pending || !$('#t-console').classList.contains('on')) return;
+  pending = true;
+  setTimeout(() => requestAnimationFrame(paint), 150);
+};
 // Unfocused launcher: keep buffering lines but do not touch the DOM until it is focused again.
-addEventListener('focus', () => { if (LINES.length) schedule(); });
+addEventListener('nexo-resume', () => { if (LINES.length) schedule(); });
 
 export function mount(root) {
   const seg = h('div', { class: 'seg' }, [['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']].map(([k, l]) =>
@@ -58,7 +72,7 @@ export function mount(root) {
       LINES.push({ txt: t, lvl });
     }
     if (LINES.length > MAX) LINES.splice(0, LINES.length - MAX + 1000);
-    if (document.hasFocus()) schedule();
+    if (!document.body.matches('.idle')) schedule();
   });
   paint();
 }

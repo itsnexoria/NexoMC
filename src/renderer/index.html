@@ -4,19 +4,30 @@
 <title>NexoMC</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="orbit.css">
+<link rel="stylesheet" href="workspace.css">
 </head>
 <body>
 <div id="splash" role="status">
-  <div class="vn" aria-hidden="true"><i style="--x:0;--y:4;--d:0"></i><i style="--x:4;--y:4;--d:1"></i><i style="--x:0;--y:3;--d:2"></i><i class="g" style="--x:3;--y:3;--d:3"></i><i style="--x:4;--y:3;--d:4"></i><i style="--x:0;--y:2;--d:5"></i><i class="g" style="--x:2;--y:2;--d:6"></i><i style="--x:4;--y:2;--d:7"></i><i style="--x:0;--y:1;--d:8"></i><i class="g" style="--x:1;--y:1;--d:9"></i><i style="--x:4;--y:1;--d:10"></i><i class="g" style="--x:0;--y:0;--d:11"></i><i class="g" style="--x:4;--y:0;--d:12"></i></div>
+  <img class="intro-mark" src="assets/mark.svg" alt=""><div class="vn" aria-hidden="true"><i style="--x:0;--y:4;--d:0"></i><i style="--x:4;--y:4;--d:1"></i><i style="--x:0;--y:3;--d:2"></i><i class="g" style="--x:3;--y:3;--d:3"></i><i style="--x:4;--y:3;--d:4"></i><i style="--x:0;--y:2;--d:5"></i><i class="g" style="--x:2;--y:2;--d:6"></i><i style="--x:4;--y:2;--d:7"></i><i style="--x:0;--y:1;--d:8"></i><i class="g" style="--x:1;--y:1;--d:9"></i><i style="--x:4;--y:1;--d:10"></i><i class="g" style="--x:0;--y:0;--d:11"></i><i class="g" style="--x:4;--y:0;--d:12"></i></div>
   <b>NexoMC</b>
   <div class="load" aria-hidden="true"><i></i></div>
   <small id="splashmsg">Starting</small>
 </div>
 <canvas id="fx"></canvas>
-<header class="titlebar"><div class="tb-title"><img src="assets/icon.png" alt=""><span>NexoMC</span></div><div class="tb-hint"><kbd>Ctrl</kbd><kbd>K</kbd> command palette</div><div class="tb-btns"><button id="wmin" title="Minimize"></button><button id="wmax" title="Maximize"></button><button id="wclose" title="Close"></button></div></header>
+<div id="landscape" aria-hidden="true"></div>
+<header class="titlebar">
+  <div class="tb-title"><img src="assets/mark.svg" alt=""><span>NEXO<em>MC</em></span></div>
+  <button class="tb-hint" title="command palette"><kbd>Ctrl</kbd><kbd>K</kbd></button>
+  <button id="account-toggle" aria-controls="manager" aria-expanded="false"><img alt=""><span></span></button>
+  <div class="tb-btns"><button id="wmin" title="Minimize"></button><button id="wmax" title="Maximize"></button><button id="wclose" title="Close"></button></div></header>
 <div class="app">
   <nav class="tabs" id="tabs" aria-label="Sections"></nav>
-  <aside class="side">
+  <div id="curtain" hidden></div>
+  <aside class="side" id="manager" hidden>
+    <button id="dismiss" class="icon-btn" title="Close"></button>
+    <div class="manager-tabs"><button id="profiles-tab">Profiles</button><button id="accounts-tab">Accounts</button></div>
+    <div class="profile-pane">
     <div class="side-head"><span>Profiles</span>
       <div class="row tight">
         <button class="icon-btn" id="impp" title="Import profile"></button>
@@ -26,21 +37,33 @@
     <input class="input sm" id="psearch" type="search" placeholder="Search profiles" hidden>
     <div class="plist" id="plist"></div>
 
-    <div class="account">
-      <div class="acc-top"><img id="avatar" alt=""><select id="accsel" class="input"></select><button class="icon-btn" id="skinbtn" title="Skin and cape"></button></div>
-      <div class="row">
-        <button class="btn sm grow" id="login">Microsoft login</button>
-        <button class="btn sm ghost danger" id="rmacc">Remove</button>
+    </div>
+    <div class="account" hidden>
+      <div class="user-hero">
+        <img id="avatar" alt="">
+        <div><b id="user-name"></b><small id="user-type"></small></div>
       </div>
-      <div class="row">
-        <input class="input sm" id="offname" placeholder="Offline username" maxlength="16">
-        <button class="btn sm ghost" id="offadd">Add</button>
+      <div class="user-tools">
+        <button class="btn ghost" id="skinbtn">Skin and cape</button>
+        <button class="icon-btn" id="rmacc" title="Remove"></button>
+      </div>
+      <div id="switch-users"></div>
+      <div class="connect">
+        <button class="btn ghost" id="login"><i aria-hidden="true"></i>Microsoft login</button>
+        <form id="offline-form">
+          <label for="offname">Offline username</label>
+          <div class="row"><input class="input" id="offname" placeholder="Offline username" maxlength="16" required>
+          <button class="btn" id="offadd" type="submit">Add</button></div>
+        </form>
       </div>
     </div>
   </aside>
 
   <main class="main">
-    <h1 class="pagehead" id="pagehead" hidden></h1>
+    <div class="pagebar">
+      <h1 class="pagehead" id="pagehead" hidden></h1>
+      <button id="active-profile" class="btn ghost" title="Profiles"><span></span></button>
+    </div>
     <section class="tab on" id="t-play"></section>
     <section class="tab" id="t-content"></section>
     <section class="tab" id="t-packs"></section>

@@ -1,7 +1,7 @@
 {
-  "menu.quit": "Quit NexoMC",
-  "menu.game": "NexoMC Menu",
-  "menu.paused": "NexoMC Menu",
-  "menu.returnToMenu": "Save and Back to NexoMC",
+  "menu.quit": "Quit Game",
+  "menu.game": "NexoMC  /  Pause",
+  "menu.paused": "NexoMC  /  Paused",
+  "menu.returnToMenu": "Save and Return to Title",
   "menu.disconnect": "Leave Server"
 }

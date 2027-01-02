@@ -1,14 +1,15 @@
+import { preferences } from './preferences.js';
 import { $, h, toggle, icon, toast, errMsg } from '../ui.js';
-import { S, hooks, applyAccent } from '../state.js';
+import { S, hooks, applyAccent, palette } from '../state.js';
 import { LANGS } from '../i18n.js';
 import { openWizard } from '../wizard.js';
 
-const THEMES = [['Crimson', '#ff2d3d', '#ff7a45'], ['Ember', '#ff7a45', '#ffc933'], ['Gold', '#ffc933', '#ff9a3d'], ['Emerald', '#2ee59d', '#22b8ff'],
+const THEMES = [['Crimson', '#ef233c', '#ff4655'], ['Orbit', '#c4a6fe', '#9c94ff'], ['Ember', '#ff7a45', '#ffc933'], ['Gold', '#ffc933', '#ff9a3d'], ['Emerald', '#2ee59d', '#22b8ff'],
   ['Mint', '#3df5c0', '#4ade80'], ['Ocean', '#22b8ff', '#8b5cf6'], ['Cyan', '#00e5ff', '#2979ff'], ['Violet', '#8b5cf6', '#ff4fa3'], ['Pink', '#ff4fa3', '#ff7a45'],
   ['Sunset', '#ff5e62', '#ff9966'], ['Lime', '#b6ff3d', '#2ee59d'], ['Mono', '#e8e8f0', '#9a9aaa']];
 const MODES = [['dark', 'Dark', 'moon'], ['light', 'Light', 'sun'], ['auto', 'System', 'monitor']];
 
-export const onShow = () => renderStorage();   // walking the folders is slow: only while visible
+export const onShow = () => { if ($('#t-launcher').dataset.section === 'storage') renderStorage(); };   // walking the folders is slow: only while visible
 
 export function render() {
   const root = $('#t-launcher'); root.replaceChildren();
@@ -17,11 +18,13 @@ export function render() {
 
   root.append(
     h('div', { class: 'card' }, h('h3', {}, icon('palette'), 'Theme'),
+      h('div', { class: 'theme-preview' }, h('img', {src:'assets/mark.svg', alt:''}), h('b', {}, 'NEXO', h('em', {}, 'MC')), h('span', {}, icon('play',14), 'PLAY')),
       h('div', { class: 'seg' }, MODES.map(([k, l, ic]) => h('button', { class: (S.settings.mode || 'dark') === k ? 'on' : '', onclick: () => set('mode', k).then(render) }, icon(ic), l))),
-      h('div', { class: 'row wrap' }, THEMES.map(([n, a, b]) =>
-        h('button', { class: 'theme' + (S.settings.accent === a ? ' on' : ''), title: n, style: `background:linear-gradient(135deg,${a},${b})`, onclick: () => theme(a, b) }))),
-      h('label', { class: 'field' }, 'Custom accent color',
-        h('input', { type: 'color', value: S.settings.accent, onchange: e => theme(e.target.value, e.target.value) }))),
+      toggle('Frosted glass', S.settings.glass !== false, v => set('glass', v)),
+      h('div', { class: 'swatches' }, THEMES.map(([n, a, b]) =>
+        h('button', { class: 'theme' + (palette()[0] === a ? ' on' : ''), title: n, 'aria-pressed':String(palette()[0] === a), style: `background:linear-gradient(135deg,${a},${b})`, onclick: () => theme(a, b) }))),
+      h('label', { class: 'field custom-accent' }, 'Custom accent color',
+        h('input', { type: 'color', value: palette()[0], onchange: e => theme(e.target.value, e.target.value) }))),
 
     h('div', { class: 'card' }, h('h3', {}, icon('wrench'), 'Behavior'),
       toggle('Animated ember background', S.settings.effects !== false, v => set('effects', v)),
@@ -62,12 +65,12 @@ export function render() {
       h('p', { class: 'muted' }, `NexoMC ${S.sys.version}`),
       h('p', { class: 'muted' }, `Data folder: ${S.sys.root}`),
       h('p', { class: 'muted' }, `${S.sys.cpus} CPU threads - ${S.sys.totalGB} GB RAM`)));
-  if ($('#t-launcher').classList.contains('on')) renderStorage();
+  preferences(root, key => { if (key === 'storage') renderStorage(); });
 }
 const mb = n => n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB';
 async function renderStorage() {
   const box = $('#storage'); if (!box) return;
-  let info; try { info = await nexo.storageInfo(); } catch (e) { return; }
+  let info; try { info = await nexo.storageInfo(); } catch (e) { box.lastChild.textContent = errMsg(e); return; }
   if (!info || !info.javas) return;
   const act = (fn, msg) => async () => { try { await fn(); toast(msg, 'ok'); } catch (e) { toast(errMsg(e), 'err'); } renderStorage(); };
   const row = (title, meta, btns) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('b', {}, title), h('small', { class: 'muted' }, meta)), ...btns);

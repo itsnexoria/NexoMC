@@ -56,7 +56,7 @@ crash analysis.
 ## v0.8 – Glass UI & menu theme
 - Glass-style UI (blur, glow, Lucide icons, Space Grotesk + JetBrains Mono fonts), themed to the NexoMC logo.
 - **Menu theme**: a resource pack (`src/assets/menu-pack`) auto-installed and enabled per profile (toggle in Settings → Game window & look). Restyles buttons, title logo, panorama, splashes, and menu text.
-  It is a resource pack, not a compiled Java mod. Rebuild the textures with `python3 scripts/menu_theme.py` (needs Pillow and numpy).
+  It is a resource pack, not a compiled Java mod. Crimson Glass uses baked panorama faces and translucent nine-slice sprites. To regenerate the controls and logo, install build-only dependencies with `npm install --no-save --package-lock=false @resvg/resvg-js wawoff2` and run `node scripts/menu-glass.cjs`. The old menu_theme.py draws the legacy theme and overwrites the panorama.
   `pack_format` is a best guess for 1.21.11; adjust `src/assets/menu-pack/pack.mcmeta` if the game flags it.
 - Licenses: Space Grotesk and JetBrains Mono (OFL), Lucide icons (ISC) — see `src/renderer/assets/fonts`.
 

@@ -30,7 +30,7 @@ async function search(more = false) {
     for (const m of hits) {
       const forge = m.loaders.length && !m.loaders.some(l => ['fabric', 'quilt', 'forge'].includes(l));
       const btn = h('button', { class: 'btn sm', disabled: forge || null, onclick: () => install(m, btn) }, forge ? 'NeoForge only' : 'Install');
-      box.append(h('div', { class: 'item' }, m.icon ? h('img', { src: m.icon, alt: '' }) : h('div', { class: 'ph' }),
+      box.append(h('div', { class: 'item' }, m.icon ? h('img', { loading: 'lazy', decoding: 'async', src: m.icon, alt: '' }) : h('div', { class: 'ph' }),
         h('div', { class: 't' }, h('b', {}, m.title),
           h('small', {}, `${m.author} - ${fmt(m.downloads)} downloads${m.loaders.length ? ' - ' + m.loaders.join(', ') : ''}`), h('small', {}, m.description)), btn));
     }

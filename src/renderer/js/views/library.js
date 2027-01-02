@@ -64,7 +64,7 @@ async function renderShots() {
   if (!shots.length) box.append(h('div', { class: 'empty', style: 'grid-column:1/-1' }, 'No screenshots yet (press F2 in game)'));
   shots.forEach((s, i) =>
     box.append(h('div', { class: 'shot', title: 'Open', onclick: () => openShot(i) },
-      s.thumb ? h('img', { src: s.thumb, alt: '' }) : h('div', { class: 'ph', style: 'width:100%;height:110px' }),
+      s.thumb ? h('img', { loading: 'lazy', decoding: 'async', src: s.thumb, alt: '' }) : h('div', { class: 'ph', style: 'width:100%;height:110px' }),
       h('small', {}, s.file))));
 }
 

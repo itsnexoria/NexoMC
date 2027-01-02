@@ -1,3 +1,6 @@
+import { renderHistory } from "./history.js";
+import { openManager } from './sidebar.js';
+import { deck, syncScene, chooseScene } from './scenes.js';
 import { $, h, icon, toast, errMsg, dur, showModal, spark } from '../ui.js';
 import { tr, code } from '../i18n.js';
 import { S, hooks, cur, persist } from '../state.js';
@@ -5,25 +8,28 @@ import { openEditor, openStatus, openLocal } from './servers.js';
 
 const stat = (label, id, ic) => h('div', { class: 'stat' }, icon(ic), h('div', {}, h('small', {}, label), h('b', { id })));
 
-export function mount(root) {
+export function mount(root, openSettings) {
   root.append(
     h('div', { class: 'hero' },
       h('div', { class: 'hero-tools' },
-        h('button', { class: 'btn ghost sm', onclick: pickCover }, icon('image'), 'Change banner'),
+        h('button', { class: 'btn ghost sm', title: 'Change banner', onclick: () => chooseScene(pickCover) }, icon('image')),
         h('button', { class: 'btn ghost sm', id: 'nocover', onclick: () => { cur().cover = ''; persist(); render(); } }, 'Reset')),
-      h('div', { class: 'sky', 'aria-hidden': 'true' },
-        [1, 2, 3].map(() => h('i', { class: 'cloud' })), [1, 2, 3, 4, 5, 6, 7].map(() => h('i', { class: 'star-px' })), h('i', { class: 'comet' })),
-      h('img', { class: 'hero-emblem', src: 'assets/island.svg', alt: '' }), h('div', { class: 'hero-body' },
-      h('div', { class: 'chips', id: 'chips' }),
+      h('div', { class: 'hero-body' },
+      h('div', { class: 'edition' }, 'Minecraft  /  Java Edition'),
       h('h1', { id: 'hname' }),
+      h('div', { class: 'chips', id: 'chips' }),
       h('div', { class: 'row' },
         h('button', { class: 'btn big', id: 'play', onclick: play }),
         h('button', { class: 'btn danger', id: 'stop', hidden: true, onclick: () => { S.queue = 0; nexo.stop(); } }),
         h('button', { class: 'btn ghost', id: 'multi', onclick: pickAccounts }, icon('users'), 'Multi-launch'),
+        h('button', { class: 'btn ghost shortcut', title: 'Open folder', onclick: () => nexo.openFolder(S.cur) }, icon('folder')),
+        h('button', { class: 'btn ghost shortcut', title: 'Settings', onclick: openSettings }, icon('sliders')),
         h('button', { class: 'btn ghost', id: 'crash', hidden: true, onclick: () => crashHelp() }, icon('alert'), 'Crash report')),
       h('div', { class: 'progress' },
-        h('div', { class: 'bar', id: 'bar' }, h('i')),
-        h('span', { class: 'muted', id: 'status' }, 'Ready')))),
+        h('div', { class: 'bar', id: 'bar', hidden: true }, h('i')),
+        h('span', { class: 'muted', id: 'status', role: 'status' }, 'Ready'), h('div', { id: 'played' }))),
+      deck(),
+      h('button', { class: 'jump-details', title: 'Servers', onclick: () => $('#t-play').scrollTop = $('.hero').offsetHeight }, icon('arrow-down'))),
 
     h('div', { class: 'card', id: 'running', hidden: true },
       h('div', { class: 'card-head' }, h('h3', {}, icon('users'), 'Running clients')),
@@ -31,15 +37,16 @@ export function mount(root) {
 
     h('div', { class: 'stats' }, stat('Playtime', 's-time', 'clock'), stat('Launches', 's-launch', 'rocket'), stat('Memory', 's-ram', 'memory-stick'), stat('Loader', 's-loader', 'layers')),
 
-    h('div', { class: 'card' },
+    h('div', { class: 'profile-fields' },
+      h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', {}, icon('log-in'), 'Auto-join on launch')),
-      h('input', { class: 'input', id: 'server', placeholder: 'play.example.com:25565 (leave empty to open the main menu)',
+      h('input', { class: 'input', id: 'server', 'aria-label': tr('Auto-join on launch'), placeholder: 'play.example.com:25565',
         oninput: e => { cur().server = e.target.value.trim(); persist(); } })),
 
-    h('div', { class: 'card' },
+      h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', {}, icon('file-text'), 'Notes')),
-      h('textarea', { class: 'input', id: 'notes', rows: 3, maxlength: 4000, placeholder: 'Coordinates, seeds, to-do list... saved with this profile',
-        oninput: e => { cur().notes = e.target.value; persist(); } })),
+      h('textarea', { class: 'input', id: 'notes', 'aria-label': tr('Notes'), rows: 1, maxlength: 4000, placeholder: 'Coordinates, seeds, to-do list...',
+        oninput: e => { cur().notes = e.target.value; persist(); } }))),
 
     h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', {}, icon('server'), 'Servers'),
@@ -69,28 +76,33 @@ export function mount(root) {
   );
 }
 
+let deferred = false;
 export function render() {
+  if (document.body.matches('.idle')) { deferred = true; return; }
+  deferred = false;
   const p = cur(); if (!p) return;
   $('#hname').textContent = p.name;
+  $('#hname').title = p.name;
   $('#chips').replaceChildren(...[
-    h('span', { class: 'chip' }, icon('gamepad-2'), 'Minecraft ' + p.mc),
-    S.stats[p.id]?.last ? h('span', { class: 'chip' }, icon('clock'), `${tr('Played')} ${ago(S.stats[p.id].last)}`) : null,
+    h('span', { class: 'chip' }, icon('gamepad-2'), p.mc),
+
     h('span', { class: 'chip' }, icon('layers'), p.loader),
     p.perfMods && ['fabric', 'forge'].includes(p.loader) ? h('span', { class: 'chip' }, icon('zap'), 'FPS mods') : null,
-    p.menuTheme !== false ? h('span', { class: 'chip' }, icon('sparkles'), 'Menu theme') : null].filter(Boolean));
+    h('span', { class: 'chip' }, icon('memory-stick'), p.ramGB + ' GB')].filter(Boolean));
 
   const st = S.stats[p.id];
+  const played = $('#played');
+  played.hidden = !st?.last;
+  if (st?.last) played.replaceChildren(icon('clock', 14), tr('Played') + ' ' + ago(st.last));
   $('#s-time').textContent = st ? dur(st.ms) : '0m';
   $('#s-launch').textContent = st ? st.launches : 0;
   $('#s-ram').textContent = p.ramGB + ' GB';
   $('#s-loader').textContent = p.loader;
   $('#server').value = p.server || '';
   $('#notes').value = p.notes || '';
-  const hero = document.querySelector('.hero'), cover = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(p.cover || '') ? p.cover : '';
-  hero.classList.toggle('covered', !!cover);
-  hero.style.backgroundImage = cover ? `url("${cover}")` : '';
-  $('#nocover').hidden = !cover;
-
+  syncScene();
+  $('#nocover').hidden = !p.cover;
+  $('#hname').classList.toggle('long', p.name.length > 15);
   const b = $('#play');
   b.replaceChildren(icon(S.launching ? 'stop' : 'play'), tr(S.launching ? 'CANCEL' : 'PLAY'));
   b.classList.toggle('danger', !!S.launching);
@@ -112,11 +124,11 @@ function renderClients() {
     h('span', { class: 'chip up', 'data-since': c.since }, clock2(Date.now() - c.since)),
     h('button', { class: 'btn sm danger', onclick: () => nexo.stop(c.key) }, icon('stop'), 'Stop'))));
 }
-setInterval(() => document.querySelectorAll('.chip.up').forEach(e => { e.textContent = clock2(Date.now() - e.dataset.since); }), 1000);
+
 
 // Starts the current profile once per ticked account, one after another.
 function pickAccounts() {
-  if (!S.acct.list.length) return toast('Add an account first', 'err');
+  if (!S.acct.list.length) { openManager('accounts'); return toast('Add an account first', 'err'); }
   const live = new Set(S.clients.map(c => c.name));
   const boxes = S.acct.list.map(a => ({ a, box: h('input', { type: 'checkbox' }) }));
   const close = showModal('Multi-launch', [
@@ -162,14 +174,25 @@ const ago = t => {
   return rtf.format(Math.round(s / len), unit);
 };
 
-let since = 0, clock;
-function sessionClock(on) {
-  if (!on) { clearInterval(clock); since = 0; return; }
-  if (since) return;
-  since = Date.now();
-  const tick = () => { $('#status').textContent = `${tr('Playing for')} ${dur(Date.now() - since)}`; };
-  clock = setInterval(tick, 30000); tick();
+let since = 0, clock, pendingBar;
+function updateClock() {
+  document.querySelectorAll('.chip.up').forEach(e => { e.textContent = clock2(Date.now() - e.dataset.since); });
+  if (since && !S.launching) $('#status').textContent = tr('Playing for') + ' ' + dur(Date.now() - since);
 }
+function sessionClock(on) {
+  clearInterval(clock);
+  since = on ? since || Date.now() : 0;
+  if (!since || document.body.matches('.idle,.inside')) return;
+  updateClock();
+  clock = setInterval(updateClock, 1000);
+}
+export function onShow() { sessionClock(S.running); }
+addEventListener('nexo-pause', () => clearInterval(clock));
+addEventListener('nexo-resume', () => {
+  if (deferred) render();
+  if (pendingBar) { setBar(...pendingBar); pendingBar = null; }
+  sessionClock(S.running);
+});
 
 const pingCache = new Map();
 async function pingOne(s, dot, info, extra, force) {
@@ -277,13 +300,16 @@ async function start(profile, account) {
 export async function play() {
   if (S.launching) { S.queue = 0; setBar('Cancelling...', -1); return nexo.stop(); }
   if (S.queue) return;
-  if (!S.acct.active) return toast('Add an account first', 'err');
+  if (!S.acct.active) { openManager('accounts'); return toast('Add an account first', 'err'); }
   await start(cur().id);
 }
 
 export function setBar(label, pct) {
+  if (document.body.matches('.idle')) { pendingBar = [label, pct]; return; }
   $('#status').textContent = label;
+  $('#status').style.setProperty('--signal', /crash|error|fail/i.test(label) ? 'var(--bad)' : pct ? 'var(--warn)' : 'var(--ok)');
   const bar = $('#bar');
+  bar.hidden = pct === 0;
   bar.classList.toggle('ind', pct < 0);
   bar.firstElementChild.style.width = pct < 0 ? '' : Math.round(pct * 100) + '%';
 }
@@ -309,33 +335,6 @@ export function bindEvents() {
   });
 }
 
-function renderHistory() {
-  const p = cur(); const box = $('#hist'); if (!box) return;
-  const hist = (S.stats[p.id]?.history || []).slice(-14);
-  box.replaceChildren();
-  if (!hist.length) { box.append(h('div', { class: 'empty' }, 'No sessions yet - play once to start recording')); return; }
-  const starts = hist.map(x => x.startMs).filter(Boolean), fps = hist.map(x => x.fps).filter(Boolean);
-  const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
-  const bars = (vals, fmt, max) => h('div', { class: 'bars' }, vals.map(v => {
-    const i = h('i', { title: v == null ? '-' : fmt(v) }); i.style.height = v == null ? '3px' : Math.max(6, v / max * 100) + '%'; if (v == null) i.style.opacity = .25; return i;
-  }));
-  const input = h('input', { class: 'input sm', type: 'number', min: 1, max: 5000, placeholder: 'Avg FPS', style: 'width:110px' });
-  box.append(
-    h('div', { class: 'kv' },
-      h('div', {}, h('small', {}, 'Avg startup'), h('b', {}, starts.length ? (avg(starts) / 1000).toFixed(1) + ' s' : '-')),
-      h('div', {}, h('small', {}, 'Fastest'), h('b', {}, starts.length ? (Math.min(...starts) / 1000).toFixed(1) + ' s' : '-')),
-      h('div', {}, h('small', {}, 'Avg FPS (logged)'), h('b', {}, fps.length ? avg(fps) : '-')),
-      h('div', {}, h('small', {}, 'Sessions'), h('b', {}, S.stats[p.id].history.length))),
-    h('div', { class: 'grid2' },
-      h('div', {}, h('small', { class: 'muted' }, 'Startup time (click to main menu)'), bars(hist.map(x => x.startMs), v => (v / 1000).toFixed(1) + ' s', Math.max(...starts, 1))),
-      h('div', {}, h('small', { class: 'muted' }, 'FPS you logged'), bars(hist.map(x => x.fps), v => v + ' FPS', Math.max(...fps, 1)))),
-    h('div', { class: 'row' }, input,
-      h('button', { class: 'btn ghost sm', onclick: async () => {
-        try { S.stats = await nexo.logFps(p.id, input.value); input.value = ''; renderHistory(); toast('FPS saved for your last session', 'ok'); }
-        catch (e) { toast(errMsg(e), 'err'); }
-      } }, icon('gauge'), 'Log FPS for last session'),
-      h('small', { class: 'muted' }, 'Minecraft cannot report FPS to a launcher - press F3 in game, note the average, enter it here. Shader FPS estimates use it.')));
-}
 
 async function crashHelp(id) {
   const p = S.profiles.find(x => x.id === id) || cur();
